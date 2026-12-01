@@ -1,7 +1,7 @@
 // make10 stats API (Cloudflare Worker + D1)
 //   POST /result  {day, device, solved, time, answer, diff, ops, join}  -> stats
 //   GET  /stats?day=YYYY-MM-DD&device=ID                               -> stats
-//   GET  /answer?day=YYYY-MM-DD&answer=RAW                            -> how many found it
+//   POST /extra   {day, device, answer, diff, ops, join}                -> how many others found it
 import {EPS, dailyDigits, evaluate} from './game.js';
 import {tokensFrom, canonical} from './canon.js';
 
@@ -101,24 +101,41 @@ async function submit(req, env) {
   const ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE day = ? AND ip = ?').bind(day, ip).first('n');
   if (n >= MAX_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
-  // first finish of the day counts; later ones (Go harder, replays) are ignored
+  // first finish of the day counts; later ones (Play again) go to /extra
   const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now()).run();
   if (ins.meta.changes) dayCache.delete(day);
   return json(req, await stats(env.DB, day, device));
 }
 
-// Play again: how many of the day's solvers found this answer (looked up only, nothing saved)
-//   GET /answer?day=YYYY-MM-DD&answer=0+1*2+3  -> {solvers, found, share}
-async function answerShare(req, env, url) {
-  const day = url.searchParams.get('day') || '', answer = url.searchParams.get('answer') || '';
-  if (!DAY_RE.test(day)) return json(req, {error: 'bad request'}, 400);
-  const tokens = tokensFrom(answer, dailyDigits(day));
-  const canon = tokens && canonical(tokens);
+// Play again: another answer found after the first solve. Saved (one row per device and answer) without changing
+// the first-solve stats; replies with how many other players have found it
+//   POST /extra {day, device, answer, diff, ops, join}  -> {others}
+const MAX_EXTRA_PER_IP_PER_DAY = 300;
+async function extra(req, env) {
+  let b; try { b = await req.json(); } catch { return json(req, {error: 'bad json'}, 400); }
+  const {day, device} = b;
+  if (!DAY_RE.test(day || '') || !DEVICE_RE.test(device || '')) return json(req, {error: 'bad request'}, 400);
+  const now = new Date();
+  if (day !== sydney(now) && day !== sydney(new Date(now - 864e5))) return json(req, {error: 'that carriage has closed'}, 400);
+  const diff = b.diff === 'easy' ? 'easy' : 'hard', ops = b.ops === 'advanced' ? 'advanced' : 'simple', join = b.join === 'on' ? 'on' : 'off';
+  const digits = dailyDigits(day);
+  const tokens = tokensFrom(b.answer, digits);
+  if (!tokens) return json(req, {error: 'bad answer'}, 400);
+  let r;
+  try { r = evaluate(tokens, digits, {adv: ops === 'advanced', join: join === 'on'}, diff === 'hard'); } catch { return json(req, {error: 'bad answer'}, 400); }
+  if (!r.complete || Math.abs(r.value - 10) > EPS || (diff === 'hard' && !r.ordered) || new Set(tokens.filter(x => x.t === 'd').map(x => x.i)).size !== 4)
+    return json(req, {error: 'that doesn\'t make 10'}, 400);
+  const canon = canonical(tokens);
   if (!canon) return json(req, {error: 'bad answer'}, 400);
-  const t = await dayTotals(env.DB, day);
-  const solvers = t.times.length, found = t.answers[canon] || 0;
-  return json(req, {solvers, found, share: solvers ? Math.round(100 * found / solvers) : null});
+  const ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM extra WHERE day = ? AND ip = ?').bind(day, ip).first('n');
+  if (n >= MAX_EXTRA_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
+  await env.DB.prepare('INSERT OR IGNORE INTO extra (day, device, canon, answer, diff, ops, join_, ip, created) VALUES (?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, canon, b.answer, diff, ops, join, ip, Date.now()).run();
+  const others = await env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?) WHERE device != ?')
+    .bind(day, canon, day, canon, device).first('n');
+  return json(req, {others});
 }
 
 export default {
@@ -132,7 +149,7 @@ export default {
         if (!DAY_RE.test(day) || !DEVICE_RE.test(device)) return json(req, {error: 'bad request'}, 400);
         return json(req, await stats(env.DB, day, device));
       }
-      if (req.method === 'GET' && url.pathname === '/answer') return await answerShare(req, env, url);
+      if (req.method === 'POST' && url.pathname === '/extra') return await extra(req, env);
       return json(req, {error: 'not found'}, 404);
     } catch (e) {
       return json(req, {error: 'server error'}, 500);

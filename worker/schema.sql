@@ -13,3 +13,10 @@ CREATE TABLE IF NOT EXISTS results (
 );
 CREATE INDEX IF NOT EXISTS results_day_canon ON results (day, canon);
 CREATE INDEX IF NOT EXISTS results_day_ip ON results (day, ip);
+
+-- Play again: answers found after the first solve (one row per device and answer)
+CREATE TABLE IF NOT EXISTS extra (
+  day TEXT NOT NULL, device TEXT NOT NULL, canon TEXT NOT NULL, answer TEXT, diff TEXT, ops TEXT, join_ TEXT, ip TEXT, created INTEGER,
+  PRIMARY KEY (day, device, canon)
+);
+CREATE INDEX IF NOT EXISTS extra_day_canon ON extra (day, canon);

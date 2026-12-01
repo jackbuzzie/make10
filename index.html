@@ -1214,15 +1214,16 @@ if (typeof document !== 'undefined') (function () {
     if (solved) $('timer').textContent = fmtTime(rec.time);
     $('board').classList.add('hidden-el');
     showResult(rec); renderOptions(); renderStats();
-    if (note) answerToast(note, raw);
+    if (note) answerToast(note, raw, rec);
   }
-  // Play again: how many players found this answer (looked up, not saved)
-  function answerToast(note, raw) {
-    if (note !== 'New answer' && !note.startsWith('New setting')) return toast(note);
-    fetch(API + '/answer?day=' + S.day + '&answer=' + encodeURIComponent(raw)).then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
-      if (!a || a.solvers < MIN_PLAYERS) return toast(note);
-      toast(a.found ? a.share + '% of players found this answer' : 'Nobody else has found this answer');
-    });
+  // Play again: save the new answer (not part of the first-solve stats) and say how many others found it
+  function answerToast(note, raw, c) {
+    if (note === 'Already found' || !raw) return toast(note);
+    fetch(API + '/extra', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), answer: raw, diff: c.diff, ops: c.ops, join: c.join})})
+      .then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
+        if (!a || a.others == null) return toast(note);
+        toast(!a.others ? 'Nobody else has found this answer yet' : a.others + (a.others === 1 ? ' other player' : ' other players') + ' found this answer');
+      });
   }
   // today's numbers from everyone (make10-stats worker on Cloudflare)
   const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://api.make10game.com';
@@ -1477,17 +1478,11 @@ if (typeof document !== 'undefined') (function () {
     document.querySelectorAll('#digits .digit').forEach(b => { b.classList.add('win'); b.disabled = true; });
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (timed() && S.practice) {
-      const raw = rawAnswer(), day = S.day;
       setTimeout(() => {
         S.practice = false; S.active = false;
         $('board').classList.add('hidden-el'); $('timer').textContent = '–';
         const rec = dailyRecord(); showResult(rec); renderOptions();
-        if (!rec || !rec.solved) { toast('Solved'); return; }
-        // Play again: how many players found this answer (looked up, not saved)
-        fetch(API + '/answer?day=' + day + '&answer=' + encodeURIComponent(raw)).then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
-          if (!a || a.solvers < MIN_PLAYERS) return toast('Solved');
-          toast(a.found ? a.share + '% of players found this answer' : 'Nobody else has found this answer');
-        });
+        toast('Solved');
       }, reduce ? 300 : 1300);
     } else if (timed()) {
       const answer = exprText(), raw = rawAnswer();
