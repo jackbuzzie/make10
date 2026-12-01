@@ -884,7 +884,7 @@ if (typeof document !== 'undefined') (function () {
       clearTimeout(b._t); b._t = setTimeout(resetGiveUp, 3000);
       return;
     }
-    resetGiveUp(); finishDaily(false);
+    resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
   });
   function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
   function finishDaily(solved, elapsed, answer) {
@@ -1049,6 +1049,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function win() {
     S.active = false;
+    if (window.gcEvent) gcEvent(S.tab === 'daily' ? 'Solved daily' : 'Solved unlimited');
     const c = document.querySelector('#expr .caret'); if (c) c.remove();
     $('exprBox').classList.add('ok');
     const elapsed = Date.now() - S.start;
