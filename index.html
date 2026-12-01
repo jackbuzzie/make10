@@ -85,7 +85,6 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 @media(max-width:350px){.set-row{padding:0 4px}.checks{gap:3px}.check{padding:5px 8px;font-size:.72rem}}
 .check:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px;}
 .checks.locked .check,.check.off{opacity:.5;cursor:not-allowed;}
-.check.off:has(input:not(:disabled)){cursor:pointer;}
 .mode-note{font-size:.8rem;color:var(--muted);line-height:1.5;}
 .mode-note:empty{display:none;}
 /* tiles */
@@ -338,7 +337,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 <div class="modal-bg" id="helpModal">
   <div class="modal">
     <h2>How to play</h2>
-    <p>Use all four digits to make 10.</p>
+    <p>Use all four digits to make 10. Every puzzle provided is possible.</p>
     <h3>Difficulty</h3>
     <ul>
       <li><b>Easy:</b> any order</li>
@@ -355,8 +354,6 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     </ul>
     <h3>Daily</h3>
     <p>Resets at midnight, Sydney time.</p>
-    <h3>Always possible</h3>
-    <p>Every game has an answer. Settings it can't be solved with are greyed out.</p>
     <p style="margin-top:12px">Example: <b>1 2 3 4</b> → 1 + 2 + 3 + 4 = 10</p>
     <button class="btn btn-primary" id="helpClose">Got it</button>
   </div>
@@ -703,8 +700,7 @@ if (typeof document !== 'undefined') (function () {
       const alt = 'toggle' in c.dataset ? (c.checked ? 'off' : 'on') : c.value; // the value a tap would switch to
       const next = {diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: alt};
       const can = c.checked && !('toggle' in c.dataset) || (allowedNow(next) && possible(next));
-      // unlimited: greyed but still tappable (it deals a new carriage that works)
-      c.disabled = locked || (!can && S.tab !== 'unlimited');
+      c.disabled = locked || !can;
       c.closest('.check').classList.toggle('off', !can && !locked);
     });
     document.querySelectorAll('.checks').forEach(g => g.classList.toggle('locked', locked));
@@ -714,9 +710,7 @@ if (typeof document !== 'undefined') (function () {
   document.querySelectorAll('.checks input').forEach(c => c.addEventListener('change', () => {
     const v = 'toggle' in c.dataset ? (c.checked ? 'on' : 'off') : c.value;
     const next = {diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: v};
-    const fresh = S.tab === 'unlimited' && !possible(next);
-    if (!modeLocked() && allowedNow(next) && (possible(next) || fresh)) { S[c.dataset.group] = v; store.set(c.dataset.group, v); }
-    if (fresh) return newUnlimited();
+    if (!modeLocked() && allowedNow(next) && possible(next)) { S[c.dataset.group] = v; store.set(c.dataset.group, v); }
     onOptionsChanged(); // re-ticks exactly one box per group
   }));
   // does what's typed so far still follow the (new) settings?
