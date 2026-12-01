@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>make10: the Sydney train carriage game</title>
+<meta name="description" content="The Sydney train carriage game: use all four digits of the carriage number to make 10. A new daily puzzle, or play unlimited.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="make10">
+<meta property="og:title" content="make10: the Sydney train carriage game">
+<meta property="og:description" content="Use all four digits of the carriage number to make 10. A new daily puzzle, or play unlimited.">
+<meta property="og:url" content="https://make10game.com/">
+<link rel="canonical" href="https://make10game.com/">
+<meta property="og:image" content="https://make10game.com/previews/make10.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="make10: can you make 10?">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="make10: the Sydney train carriage game">
+<meta name="twitter:description" content="Use all four digits of the carriage number to make 10. A new daily puzzle, or play unlimited.">
+<meta name="twitter:image" content="https://make10game.com/previews/make10.png">
+<link rel="icon" href="icons/make10.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/make10.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f8f9fa; --surface:#ffffff; --key:#eceef0; --key-hover:#e2e5e8;
+  --text:#1a1a1a; --muted:#6c757d; --line:rgba(0,0,0,.08);
+  --accent:#F99D1C; --accent-ink:#c46f00; --accent-soft:rgba(249,157,28,.14);
+  --good:#2f9e63; --good-soft:#e8f5ee; --bad:#d2544a; --bad-soft:#fcebe9;
+  --shadow:0 10px 30px rgba(0,0,0,.05); --on-text:#ffffff; --text-hover:#333333; --faint:rgba(0,0,0,.14);
+  --h1-from:#1a1a1a; --h1-to:#4a4a4a; --scrim:rgba(248,249,250,.8);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#191919; --surface:#202020; --key:#2c2c2c; --key-hover:#363636;
+    --text:#ebebeb; --muted:#9b9b9b; --line:rgba(255,255,255,.08);
+    --accent-ink:#ffb347; --accent-soft:rgba(249,157,28,.16);
+    --good-soft:rgba(47,158,99,.18); --bad:#ef7b70; --bad-soft:rgba(210,84,74,.18);
+    --shadow:0 1px 0 rgba(255,255,255,.03); --on-text:#191919; --text-hover:#d6d6d6; --faint:rgba(255,255,255,.16);
+    --h1-from:#ffffff; --h1-to:#bdbdbd; --scrim:rgba(25,25,25,.8);
+    color-scheme:dark;
+  }
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{touch-action:manipulation;}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums;}
+button{font-family:inherit;color:inherit;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+.app{min-height:100vh;display:flex;flex-direction:column;align-items:center;}
+header{width:100%;max-width:460px;display:grid;grid-template-columns:116px 1fr 116px;align-items:center;padding:18px 16px 6px;}
+.hdr-side{display:flex;gap:2px;}
+.hdr-side.right{justify-content:flex-end;}
+.icon-btn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.icon-btn{width:36px;height:36px;border-radius:10px;border:none;background:transparent;color:var(--muted);font-size:1.15rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;transition:background .2s,color .2s;}
+.icon-btn:hover{background:var(--key);color:var(--text);}
+h1{text-align:center;font-size:2rem;font-weight:800;letter-spacing:-.04em;line-height:1;background:linear-gradient(135deg,var(--h1-from) 0%,var(--h1-to) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-direction:column;gap:18px;}
+.tabs{display:flex;justify-content:center;gap:22px;}
+.tab{border:none;background:none;padding:6px 2px;font-size:.95rem;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;}
+.tab.active{color:var(--text);border-bottom-color:var(--accent);}
+.timer{font-weight:700;color:var(--text);}
+/* settings */
+.settings-panel{display:flex;flex-direction:column;gap:8px;align-items:center;}
+.set-row{display:grid;grid-template-columns:74px auto;align-items:center;gap:8px;}
+.set-label{font-size:.8rem;font-weight:600;color:var(--muted);text-align:right;}
+.divider{height:1px;background:var(--line);margin:22px 0 18px;}
+/* settings */
+.checks{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;}
+.check{display:flex;align-items:center;gap:7px;padding:7px 12px 7px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.82rem;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;transition:border-color .2s,color .2s;}
+.check input{position:absolute;opacity:0;pointer-events:none;}
+.check .box{width:15px;height:15px;border-radius:5px;border:1.5px solid var(--faint);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
+.check input:checked + .box{background:var(--text);border-color:var(--text);}
+.check input:checked + .box::after{content:'';width:4px;height:7px;border:solid var(--on-text);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-.5px,-1px);}
+.check:has(input:checked){color:var(--text);border-color:var(--muted);}
+.check:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px;}
+.checks.locked .check,.check.off{opacity:.5;cursor:not-allowed;}
+.mode-note{font-size:.8rem;color:var(--muted);line-height:1.5;}
+.mode-note:empty{display:none;}
+/* tiles */
+.carriage-meta{display:flex;justify-content:space-between;font-size:.85rem;color:var(--muted);font-weight:500;padding:0 4px 10px;}
+.digits{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+.digit{position:relative;overflow:hidden;aspect-ratio:4/5;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--shadow);font-size:2.8rem;font-weight:800;letter-spacing:-.02em;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .12s,opacity .2s;}
+.digit::before{content:'';position:absolute;left:0;top:0;right:0;height:6px;background:var(--accent);}
+.digit:active:not(:disabled){transform:scale(.96);}
+.digit.used{opacity:.3;}
+.digit.next{box-shadow:var(--shadow),inset 0 0 0 2px var(--accent);}
+.digit.hidden,.digit.blank{color:transparent;cursor:default;}
+.digit.blank::after{content:'?';color:var(--faint);font-size:2.4rem;}
+.digit:disabled{cursor:default;}
+.digit.win{opacity:1;animation:winfade .4s ease forwards;}
+@keyframes winfade{to{background:var(--good);color:#fff;border-color:var(--good)}}
+.digit.win::before{opacity:0;transition:opacity .3s;}
+/* expression */
+.expr-box{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:16px;padding:8px 12px;transition:background .2s;}
+.expr-box.ok{background:var(--good-soft);}
+.expr-box.bad{animation:shake .35s;}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.expr{font-size:1.6rem;font-weight:700;letter-spacing:-.01em;text-align:center;word-break:break-word;}
+.expr .ph{color:var(--muted);font-size:.95rem;font-weight:500;}
+.res-level{margin-top:2px;}
+.rad{display:inline-block;height:.95em;width:.72em;vertical-align:-.1em;overflow:visible;}
+.key .rad{height:1em;}
+.expr .tk{cursor:text;}
+.expr .caret{display:inline-block;width:2px;height:1.15em;background:var(--accent);vertical-align:-.15em;margin-left:3px;animation:blink 1s steps(1) infinite;}
+@keyframes blink{50%{opacity:0}}
+.preview{font-size:.95rem;font-weight:600;color:var(--muted);min-height:1.3em;}
+.preview.ten{color:var(--good);}
+.preview.miss{color:var(--bad);}
+.feedback{font-size:.85rem;font-weight:500;text-align:center;line-height:1.45;display:none;padding:0 8px;}
+.feedback.show{display:block;}
+.feedback.correct{color:var(--good);}
+.feedback.incorrect{color:var(--bad);}
+.feedback.info{color:var(--muted);}
+/* keypad */
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.key{border:none;background:var(--key);border-radius:12px;height:54px;font-size:1.35rem;font-weight:600;cursor:pointer;transition:background .15s,transform .1s;}
+.key:hover{background:var(--key-hover);}
+.key:active:not(:disabled){transform:scale(.97);}
+.key.fn{font-size:.9rem;font-weight:600;color:var(--muted);}
+.key.key-back{background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;}
+.key.key-back:hover{filter:brightness(.97);}
+.key.key-back svg{width:26px;height:26px;}
+.key.key-clear{background:var(--bad-soft);color:var(--bad);}
+.key.key-clear:hover{filter:brightness(.97);}
+.key.submit{background:var(--text);color:var(--on-text);font-size:.95rem;font-weight:700;}
+.key.submit:hover{background:var(--text-hover);}
+.key:disabled{opacity:.35;cursor:not-allowed;}
+.key.adv{display:none;}
+.adv-on .key.adv{display:block;}
+.adv-on .key-clear{grid-column:span 2;}
+/* buttons + cards */
+.row{display:flex;gap:8px;}
+.btn{flex:1;height:48px;border-radius:14px;font-size:.92rem;font-weight:700;cursor:pointer;border:none;transition:background .2s,transform .1s;}
+.btn:active{transform:scale(.98);}
+.btn-primary{background:var(--text);color:var(--on-text);}
+.btn-primary:hover{background:var(--text-hover);}
+.btn-secondary{background:transparent;color:var(--muted);border:1px solid var(--line);}
+.btn-secondary.confirm{color:var(--bad);border-color:var(--bad);background:var(--bad-soft);}
+.btn-secondary:hover{color:var(--text);border-color:var(--muted);}
+.card{position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:28px 24px 24px;box-shadow:var(--shadow);}
+.card::before{content:'';position:absolute;left:0;top:0;width:100%;height:6px;background:var(--accent);}
+.start-card::before{display:none;}
+.start-card{text-align:center;display:flex;flex-direction:column;gap:16px;align-items:center;}
+.start-card h2{font-size:1.35rem;font-weight:700;letter-spacing:-.01em;}
+.start-card p{font-size:.92rem;color:var(--muted);line-height:1.55;max-width:34ch;}
+.start-card .digits{width:100%;}
+.start-card .btn{width:100%;flex:none;}
+.result-title{font-size:1.4rem;font-weight:800;letter-spacing:-.02em;margin-bottom:6px;}
+.result-sub{font-size:.92rem;color:var(--muted);line-height:1.55;}
+.result-sub b{color:var(--text);font-weight:700;}
+.solution{font-size:1.15rem;font-weight:700;background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:14px;word-break:break-word;}
+.share-preview{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg);font-size:.92rem;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+.share-box{width:100%;margin-top:14px;font-family:inherit;font-size:.9rem;line-height:1.5;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);resize:none;}
+.modal .stats{margin:6px 0 4px;}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;}
+.stat-num{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;}
+.stat-label{font-size:.75rem;color:var(--muted);font-weight:500;margin-top:2px;}
+.next-in{font-size:.85rem;color:var(--muted);text-align:center;margin-top:14px;}
+.next-in b{color:var(--text);font-weight:700;}
+.streak-line{display:flex;justify-content:center;gap:18px;font-size:.85rem;color:var(--muted);}
+.streak-line b{color:var(--text);font-weight:700;}
+.hidden-el{display:none !important;}
+/* modal */
+.modal-bg{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(6px);z-index:50;display:none;align-items:center;justify-content:center;padding:16px;}
+.modal-bg.show{display:flex;}
+.modal{position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:24px;max-width:420px;width:100%;padding:30px 24px 24px;max-height:88vh;overflow-y:auto;box-shadow:0 20px 50px rgba(0,0,0,.1);}
+.modal::before{content:'';position:absolute;left:0;top:0;width:100%;height:6px;background:var(--accent);}
+.modal h2{font-size:1.4rem;font-weight:800;letter-spacing:-.02em;margin-bottom:10px;}
+.modal h3{font-size:.95rem;font-weight:700;margin:18px 0 6px;}
+.modal p,.modal li{font-size:.9rem;line-height:1.6;color:var(--text);opacity:.85;}
+.modal ul{padding-left:18px;}
+.modal li + li{margin-top:4px;}
+.modal code{background:var(--bg);padding:1px 6px;border-radius:6px;font-family:inherit;font-weight:600;}
+.modal .btn{width:100%;margin-top:20px;}
+.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%) translateY(-10px);background:var(--text);color:var(--on-text);padding:10px 16px;border-radius:12px;font-size:.88rem;font-weight:600;opacity:0;transition:all .25s;z-index:60;pointer-events:none;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+@media (max-width:400px){
+  .digit{font-size:2.3rem;border-radius:14px;}
+  .key{height:50px;}
+  h1{font-size:1.75rem;}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="hdr-side"><a class="icon-btn" href="https://jackbuzzie.com/quizzes/" title="All quizzes" aria-label="All quizzes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a></div>
+  <h1>make10</h1>
+  <div class="hdr-side right">
+    <button class="icon-btn" id="statsBtn" title="Statistics" aria-label="Statistics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V13M12 20V5M19 20v-9"/></svg></button>
+    <button class="icon-btn" id="fbkBtn" type="button" title="Send feedback" aria-label="Send feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.2 6.5L4 20l1.1-4.3A7.5 7.5 0 1 1 20 12.5z"/></svg></button><button class="icon-btn" id="helpBtn" title="How to play" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="16.9" r=".6" fill="currentColor" stroke="none"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tab active" data-tab="daily">Daily</button>
+    <button class="tab" data-tab="unlimited">Unlimited</button>
+  </div>
+
+  <div class="settings" id="settings">
+    <div class="settings-panel" id="settingsPanel">
+      <div class="set-row"><div class="set-label">Difficulty</div>
+      <div class="checks" id="diffGroup" role="group" aria-label="Difficulty">
+        <label class="check"><input type="checkbox" data-group="diff" value="easy"><span class="box"></span>Easy</label>
+        <label class="check"><input type="checkbox" data-group="diff" value="hard"><span class="box"></span>Hard</label>
+      </div></div>
+      <div class="set-row"><div class="set-label">Operators</div>
+      <div class="checks" id="opsGroup" role="group" aria-label="Operators">
+        <label class="check"><input type="checkbox" data-group="ops" value="simple"><span class="box"></span>Simple</label>
+        <label class="check"><input type="checkbox" data-group="ops" value="advanced"><span class="box"></span>Advanced</label>
+      </div></div>
+      <div class="set-row"><div class="set-label">Joining</div>
+      <div class="checks" id="joinGroup" role="group" aria-label="Joining">
+        <label class="check"><input type="checkbox" data-group="join" data-toggle value="on"><span class="box"></span>Join digits</label>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- Daily: start -->
+  <div class="card start-card" id="dailyStart">
+    <h2 id="dailyStartTitle">daily carriage</h2>
+    <div class="digits"><div class="digit blank"></div><div class="digit blank"></div><div class="digit blank"></div><div class="digit blank"></div></div>
+    <button class="btn btn-primary" id="dailyStartBtn">Start</button>
+  </div>
+
+  <!-- Daily: result -->
+  <div class="card hidden-el" id="dailyResult">
+    <div class="result-title" id="resTitle"></div>
+    <div class="result-sub" id="resSub"></div>
+    <div class="solution hidden-el" id="resSolution"></div>
+    <div class="share-preview hidden-el" id="sharePreview"></div>
+    <textarea class="share-box hidden-el" id="shareBox" readonly rows="3"></textarea>
+    <div class="row" style="margin-top:18px">
+      <button class="btn btn-primary" id="shareBtn">Share result</button>
+      <button class="btn btn-secondary" id="harderBtn">Go harder</button>
+      <button class="btn btn-secondary" id="toUnlimitedBtn">Play unlimited</button>
+    </div>
+    <div class="divider"></div>
+    <div class="stats">
+      <div><div class="stat-num" data-stat="played">0</div><div class="stat-label">Played</div></div>
+      <div><div class="stat-num" data-stat="streak">0</div><div class="stat-label">Streak</div></div>
+      <div><div class="stat-num" data-stat="max">0</div><div class="stat-label">Best streak</div></div>
+      <div><div class="stat-num" data-stat="best">–</div><div class="stat-label">Best time</div></div>
+    </div>
+    <div class="next-in">Next carriage in <b data-stat="next">--:--:--</b></div>
+  </div>
+
+  <!-- Board -->
+  <div id="board" class="hidden-el" style="display:flex;flex-direction:column;gap:14px">
+    <div>
+      <div class="carriage-meta"><span id="carriageLabel">Carriage</span><span class="timer-wrap"><span class="timer" id="timer">0:00</span></span><span id="carriageMode" class="hidden-el"></span><span id="timerLabel" class="hidden-el"></span></div>
+      <div class="digits" id="digits"></div>
+    </div>
+    <div class="expr-box" id="exprBox"><div class="expr" id="expr"></div><div class="preview" id="preview"></div></div>
+    <div class="feedback" id="feedback"></div>
+    <div class="keys" id="keys">
+      <button class="key" data-k="+" aria-label="plus">+</button>
+      <button class="key" data-k="-" aria-label="minus">−</button>
+      <button class="key" data-k="*" aria-label="times">×</button>
+      <button class="key" data-k="/" aria-label="divide">÷</button>
+      <button class="key" data-k="(">(</button>
+      <button class="key" data-k=")">)</button>
+      <button class="key adv" data-k="^" aria-label="power">xʸ</button>
+      <button class="key adv" data-k="r" aria-label="square root"><svg class="rad" viewBox="0 0 12 16" aria-hidden="true"><path d="M.8 9.6l2.4-1.1 3 6.6L10 1.2h1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="key adv" data-k="!" aria-label="factorial">x!</button>
+      <button class="key fn key-back" data-k="back" aria-label="delete"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="bsx"><rect width="24" height="24" fill="#fff"/><path d="M11.5 9l6 6m0-6-6 6" stroke="#000" stroke-width="2" stroke-linecap="round"/></mask></defs><path fill="currentColor" mask="url(#bsx)" d="M8.6 4.5h10.9A2.5 2.5 0 0 1 22 7v10a2.5 2.5 0 0 1-2.5 2.5H8.6a2 2 0 0 1-1.5-.7l-4.6-5.5a2 2 0 0 1 0-2.6l4.6-5.5a2 2 0 0 1 1.5-.7Z"/></svg></button>
+      <button class="key fn key-clear" data-k="clear">Clear</button>
+    </div>
+    <div class="streak-line hidden-el" id="unlimitedLine"><span>Solved <b id="sessSolved">0</b></span><span>Streak <b id="sessStreak">0</b></span><span>Best <b id="bestStreak">0</b></span></div>
+    <div class="row" id="unlimitedBtns">
+      <button class="btn btn-secondary" id="skipBtn">New</button>
+      <button class="btn btn-secondary" id="revealBtn">Show answer</button>
+    </div>
+    <div class="row hidden-el" id="dailyBtns">
+      <button class="btn btn-secondary" id="giveUpBtn">Give up</button>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<div class="modal-bg" id="statsModal">
+  <div class="modal">
+    <h2>Statistics</h2>
+    <div class="stats">
+      <div><div class="stat-num" data-stat="played">0</div><div class="stat-label">Played</div></div>
+      <div><div class="stat-num" data-stat="streak">0</div><div class="stat-label">Streak</div></div>
+      <div><div class="stat-num" data-stat="max">0</div><div class="stat-label">Best streak</div></div>
+      <div><div class="stat-num" data-stat="best">–</div><div class="stat-label">Best time</div></div>
+    </div>
+    <div class="next-in">Next carriage in <b data-stat="next">--:--:--</b></div>
+    <button class="btn btn-primary" id="statsClose">Done</button>
+  </div>
+</div>
+<div class="modal-bg" id="helpModal">
+  <div class="modal">
+    <h2>How to play</h2>
+    <p>Use all four digits to make 10.</p>
+    <h3>Difficulty</h3>
+    <ul>
+      <li><b>Easy:</b> any order</li>
+      <li><b>Hard:</b> in the order given</li>
+    </ul>
+    <h3>Operators</h3>
+    <ul>
+      <li><b>Simple:</b> + − × ÷ ( )</li>
+      <li><b>Advanced:</b> adds powers, square roots, and factorials</li>
+    </ul>
+    <h3>Joining</h3>
+    <ul>
+      <li><b>Join digits:</b> put digits side by side (1 and 2 make 12)</li>
+    </ul>
+    <h3>Daily</h3>
+    <p>Resets at midnight, Sydney time.</p>
+    <p style="margin-top:12px">Example: <b>1 2 3 4</b> → 1 + 2 + 3 + 4 = 10</p>
+    <button class="btn btn-primary" id="helpClose">Got it</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// engine (pure; also tested in node)
+const EPS = 1e-9;
+const LAUNCH = '2026-11-30'; // make10 #0
+const MODES = {
+  classic:  {name: 'Classic',  adv: false, join: false},
+  advanced: {name: 'Advanced', adv: true,  join: false},
+  join:     {name: 'Join',     adv: false, join: true},
+};
+const RAD = '<svg class="rad" viewBox="0 0 12 16" aria-label="square root"><path d="M.8 9.6l2.4-1.1 3 6.6L10 1.2h1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// expression text as HTML, with the drawn square root
+const richExpr = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c])).replace(/√/g, RAD);
+const SYM = {'+': '+', '-': '−', '*': '×', '/': '÷', '^': '^', 'r': '√', '!': '!', '(': '(', ')': ')'};
+
+// solver: one way to make 10 from digits in a fixed order (sub-ranges cached)
+const SOLVE_CACHE = new Map();
+const keyOf = v => (Math.round(v * 1e9) / 1e9).toString();
+const wrapN = (n, need) => n.p < need ? '(' + n.s + ')' : n.s;
+function valueSet(ds, mode) {
+  const ck = (mode.adv ? 'a' : '') + (mode.join ? 'j' : '') + ':' + ds.join('');
+  if (SOLVE_CACHE.has(ck)) return SOLVE_CACHE.get(ck);
+  if (SOLVE_CACHE.size > 20000) SOLVE_CACHE.clear();
+  const res = new Map();
+  const add = n => {
+    if (!isFinite(n.v) || Math.abs(n.v) > 1e7) return;
+    if (Math.abs(n.v) < 1e-9) n.v = 0;            // rounding noise: treat as exactly 0
+    else if (Math.abs(n.v) < 1e-6) return;         // tiny values never help and break the value keys
+    const k = keyOf(n.v), cur = res.get(k);
+    if (!cur || n.s.length < cur.s.length) res.set(k, n);
+  };
+  if (ds.length === 1) add({v: ds[0], s: String(ds[0]), p: 4});
+  else if (mode.join && ds[0] !== 0) { const s = ds.join(''); add({v: Number(s), s, p: 4}); }
+  for (let k = 1; k < ds.length; k++) {
+    const L = [...valueSet(ds.slice(0, k), mode).values()], R = [...valueSet(ds.slice(k), mode).values()];
+    for (const a of L) for (const b of R) {
+      add({v: a.v + b.v, s: wrapN(a, 1) + '+' + wrapN(b, 1), p: 1});
+      add({v: a.v - b.v, s: wrapN(a, 1) + '-' + wrapN(b, 2), p: 1});
+      add({v: a.v * b.v, s: wrapN(a, 2) + '*' + wrapN(b, 2), p: 2});
+      if (Math.abs(b.v) > EPS) add({v: a.v / b.v, s: wrapN(a, 2) + '/' + wrapN(b, 3), p: 2});
+      if (mode.adv) { const pw = powNode(a, b); if (pw) add(pw); }
+    }
+  }
+  if (mode.adv) addUnary(res, add);
+  SOLVE_CACHE.set(ck, res);
+  return res;
+}
+function powNode(a, b) {
+  if (Math.abs(b.v - Math.round(b.v)) > EPS || Math.abs(b.v) > 8 || (Math.abs(a.v) < EPS && b.v <= 0)) return null;
+  return {v: Math.pow(a.v, Math.round(b.v)), s: wrapN(a, 4) + '^' + wrapN(b, 3), p: 3};
+}
+function addUnary(res, add) {
+  for (const n of [...res.values()]) { // factorial of a whole number 0–10 (1! and 2! change nothing)
+    const r = Math.round(n.v);
+    if (!n.f && !n.sq && Math.abs(n.v - r) < EPS && r >= 0 && r <= 10 && r !== 1 && r !== 2) {
+      let f = 1; for (let k = 2; k <= r; k++) f *= k;
+      add({v: f, s: wrapN(n, 4) + '!', p: 4, f: true});
+    }
+  }
+  for (const n of [...res.values()]) {
+    if (n.v > EPS && !n.sq && Math.abs(n.v - 1) > EPS) add({v: Math.sqrt(n.v), s: '√' + wrapN(n, 4), p: 4, sq: true});
+  }
+}
+// top level: look up the matching value directly
+// with `out`, collects every match instead of returning the first
+function findTarget(ds, mode, T, out) {
+  const found = s => { if (out) { out.push(s); return false; } return true; };
+  for (let k = 1; k < ds.length; k++) {
+    const Lm = valueSet(ds.slice(0, k), mode), Rm = valueSet(ds.slice(k), mode);
+    for (const a of Lm.values()) {
+      let b, s;
+      const hit = (v, f) => (b = Rm.get(keyOf(v))) && Math.abs(f(b.v) - T) < 1e-9;
+      if (hit(T - a.v, x => a.v + x) && found(s = wrapN(a, 1) + '+' + wrapN(b, 1))) return s;
+      if (hit(a.v - T, x => a.v - x) && found(s = wrapN(a, 1) + '-' + wrapN(b, 2))) return s;
+      if (Math.abs(a.v) > EPS && hit(T / a.v, x => a.v * x) && found(s = wrapN(a, 2) + '*' + wrapN(b, 2))) return s;
+      if (Math.abs(a.v) > EPS && hit(a.v / T, x => Math.abs(x) > EPS ? a.v / x : NaN) && found(s = wrapN(a, 2) + '/' + wrapN(b, 3))) return s;
+      if (mode.adv) for (const e of [1, -1, 2, -2, 3, -3]) { // a^e = T
+        if ((b = Rm.get(keyOf(e))) && Math.abs(Math.pow(a.v, e) - T) < 1e-9) { const n = powNode(a, b); if (n && found(n.s)) return n.s; }
+      }
+    }
+  }
+  if (mode.join && ds[0] !== 0 && Number(ds.join('')) === T && found(ds.join(''))) return ds.join('');
+  return null;
+}
+// several distinct answers, simplest first; reorderings of the same sum count once
+function allAnswers(ds, mode, hard, max = 12) {
+  const raw = [];
+  for (const p of hard ? [ds] : permutations(ds)) {
+    if (raw.length >= 150) break;
+    findTarget(p, mode, 10, raw);
+    if (mode.adv) { const h = []; findTarget(p, mode, 100, h); h.forEach(x => raw.push('√(' + x + ')')); }
+  }
+  const seen = new Set(), out = [];
+  for (const s of raw.sort((a, b) => a.length - b.length)) {
+    const key = [...s].sort().join('');
+    if (seen.has(key)) continue;
+    seen.add(key); out.push(s);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+function solveOrdered(ds, mode) {
+  const direct = findTarget(ds, mode, 10);
+  if (direct) return direct;
+  if (mode.adv) { const h = findTarget(ds, mode, 100); if (h) return '√(' + h + ')'; } // √100 = 10
+  return null;
+}
+
+function permutations(a) {
+  if (a.length <= 1) return [a.slice()];
+  const out = [], seen = new Set();
+  a.forEach((x, i) => {
+    if (seen.has(x)) return; seen.add(x);
+    for (const p of permutations(a.slice(0, i).concat(a.slice(i + 1)))) out.push([x, ...p]);
+  });
+  return out;
+}
+
+function solve(ds, mode, hard) {
+  if (hard) return solveOrdered(ds, mode);
+  for (const p of permutations(ds)) { const s = solveOrdered(p, mode); if (s) return s; }
+  return null;
+}
+
+// tokens: {t:'d', i, v} digit tile, {t:'o', v} operator
+function evaluate(tokens, digits, mode, hard) {
+  // merge adjacent digits into numbers
+  const items = [];
+  for (const tk of tokens) {
+    if (tk.t === 'd') {
+      const last = items[items.length - 1];
+      if (last && last.t === 'n') {
+        if (!mode.join) throw new Error('Put an operator between digits, or turn on Join digits');
+        if (last.s === '0') throw new Error('Numbers can\'t start with 0');
+        last.s += tk.v; last.v = Number(last.s); continue;
+      }
+      items.push({t: 'n', s: String(tk.v), v: tk.v});
+    } else {
+      const last = items[items.length - 1];
+      if (tk.v === '(' && last && (last.t === 'n' || last.v === ')' || last.v === '!')) throw new Error('Put an operator before the bracket');
+      if (last && last.v === '!' && tk.v === 'r') throw new Error('Put an operator before √');
+      if (tk.v === '!' && (!last || (last.t === 'o' && last.v !== ')' && last.v !== '!'))) throw new Error('! goes straight after a number or bracket');
+      if (last && last.v === ')' && tk.t === 'o' && tk.v === 'r') throw new Error('Put an operator before √');
+      if (last && last.t === 'n' && tk.v === 'r') throw new Error('Put an operator before √');
+      items.push({t: 'o', v: tk.v});
+    }
+    if (tk.t === 'd') {
+      const last = items[items.length - 1], prev = items[items.length - 2];
+      if (prev && prev.t === 'o' && prev.v === ')' && last.t === 'n') throw new Error('Put an operator after the bracket');
+      if (prev && prev.t === 'o' && prev.v === '!' && last.t === 'n') throw new Error('Put an operator after !');
+    }
+  }
+  if (!mode.adv && items.some(x => x.v === '^' || x.v === 'r' || x.v === '!')) throw new Error('Powers, roots and factorials need Advanced operators');
+  let pos = 0;
+  const peek = () => items[pos], take = () => items[pos++];
+  const isOp = (x, v) => x && x.t === 'o' && x.v === v;
+  function expr() {
+    let v = term();
+    while (isOp(peek(), '+') || isOp(peek(), '-')) { const o = take().v; const r = term(); v = o === '+' ? v + r : v - r; }
+    return v;
+  }
+  function term() {
+    let v = power();
+    while (isOp(peek(), '*') || isOp(peek(), '/')) {
+      const o = take().v; const r = power();
+      if (o === '/' && Math.abs(r) < EPS) throw new Error('Can\'t divide by zero');
+      v = o === '*' ? v * r : v / r;
+    }
+    return v;
+  }
+  function power() {
+    const b = root();
+    if (isOp(peek(), '^')) {
+      take(); const e = power();
+      if (Math.abs(b) < EPS && e <= 0) throw new Error('0 to that power is undefined');
+      const r = Math.pow(b, e);
+      if (!isFinite(r) || isNaN(r)) throw new Error('That power doesn\'t give a real number');
+      return r;
+    }
+    return b;
+  }
+  function root() {
+    if (isOp(peek(), 'r')) {
+      take(); const v = root();
+      if (v < -EPS) throw new Error('Can\'t take the square root of a negative');
+      return Math.sqrt(Math.max(0, v));
+    }
+    return post();
+  }
+  function post() {
+    let v = primary();
+    while (isOp(peek(), '!')) {
+      take();
+      const r = Math.round(v);
+      if (Math.abs(v - r) > EPS || r < 0) throw new Error('Factorials only work on whole numbers 0 or more');
+      if (r > 20) throw new Error('That factorial is too big');
+      let f = 1; for (let k = 2; k <= r; k++) f *= k; v = f;
+    }
+    return v;
+  }
+  function primary() {
+    const x = take();
+    if (!x) throw new Error('Unfinished expression');
+    if (x.t === 'n') return x.v;
+    if (x.v === '(') {
+      const v = expr();
+      if (!isOp(take(), ')')) throw new Error('Missing a closing bracket');
+      return v;
+    }
+    if (x.v === '-') throw new Error('No negative signs: use − between two numbers');
+    throw new Error('Unexpected ' + SYM[x.v]);
+  }
+  if (!items.length) throw new Error('Unfinished expression');
+  const v = expr();
+  if (pos < items.length) throw new Error(isOp(peek(), ')') ? 'Too many closing brackets' : 'Unexpected ' + (SYM[peek().v] || peek().v));
+  const used = tokens.filter(t => t.t === 'd').map(t => t.i);
+  return {value: v, complete: used.length === digits.length, ordered: used.every((x, k) => x === k)};
+}
+
+// sydney date + seeded daily carriage
+function sydneyDate(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
+}
+function dayNumber(dateStr) {
+  return Math.round((Date.parse(dateStr + 'T00:00:00Z') - Date.parse(LAUNCH + 'T00:00:00Z')) / 864e5);
+}
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function randomDigits(rnd) { return Array.from({length: 4}, () => Math.floor(rnd() * 10)); }
+// daily carriage: any number solvable in at least one mode
+const LOOSEST = {adv: true, join: true};
+function dailyDigits(dateStr) {
+  const rnd = mulberry32(hashStr('make10:' + dateStr));
+  for (;;) { const d = randomDigits(rnd); if (solve(d, LOOSEST, false)) return d; }
+}
+function fmtTime(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function prettyExpr(s) { return s.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/([+−×÷])/g, ' $1 '); }
+
+if (typeof module !== 'undefined') { module.exports = {allAnswers, solve, solveOrdered, evaluate, dailyDigits, dayNumber, sydneyDate, MODES, prettyExpr}; }
+
+// ui
+if (typeof document !== 'undefined') (function () {
+  const $ = id => document.getElementById(id);
+  const mem = {}; // fallback when the browser blocks localStorage (e.g. embedded previews)
+  const store = {
+    get(k, d) {
+      try { const v = localStorage.getItem('m10_' + k); if (v !== null) return JSON.parse(v); } catch (e) {}
+      return k in mem ? JSON.parse(mem[k]) : d;
+    },
+    set(k, v) { mem[k] = JSON.stringify(v); try { localStorage.setItem('m10_' + k, mem[k]); } catch (e) {} },
+  };
+  // Settings: diff easy|hard (any order / in order), ops simple|advanced, join on|off.
+  // Older saves used diff easy|normal|hard, where Easy also meant joining digits.
+  function cfg(r) {
+    let {diff, ops, join} = r || {};
+    if (join !== 'on' && join !== 'off') join = diff === 'easy' || diff == null ? 'on' : 'off';
+    if (diff !== 'hard') diff = 'easy';
+    if (ops !== 'simple') ops = 'advanced';
+    return {diff, ops, join};
+  }
+  const S = {
+    tab: 'daily', ...cfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}),
+    get hard() { return this.diff === 'hard'; },
+    get m() { return modeOf(this); },
+    digits: [], tokens: [], active: false, start: 0, tries: 0, tick: null,
+    sessSolved: 0, sessStreak: 0, today: sydneyDate(),
+  };
+  function modeOf(r) { r = cfg(r); return {adv: r.ops === 'advanced', join: r.join === 'on'}; }
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  function label(r) { r = cfg(r); return cap(r.diff) + ' | ' + cap(r.ops) + (r.join === 'on' ? ' | Join' : ''); }
+  function setCfg(r) { Object.assign(S, cfg(r)); }
+  saveCfg(); // store settings in the current format
+  function saveCfg() { store.set('diff', S.diff); store.set('ops', S.ops); store.set('join', S.join); }
+
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000); }
+  function feedback(msg, cls) { const f = $('feedback'); f.innerHTML = richExpr(msg || ''); f.className = 'feedback' + (msg ? ' show ' + cls : ''); }
+
+  // options
+  // difficulty ranks: higher is harder (Simple is harder than Advanced: fewer tools)
+  const DR = {easy: 0, hard: 1}, OR = {advanced: 0, simple: 1}, JR = {on: 0, off: 1};
+  const rank = c => DR[c.diff] + OR[c.ops] + JR[c.join];
+  const ALL_SETTINGS = ['easy', 'hard'].flatMap(d => ['simple', 'advanced'].flatMap(o => ['on', 'off'].map(j => ({diff: d, ops: o, join: j}))));
+  function stricter(c, b) {
+    c = cfg(c); b = cfg(b);
+    return DR[c.diff] >= DR[b.diff] && OR[c.ops] >= OR[b.ops] && JR[c.join] >= JR[b.join] && rank(c) > rank(b);
+  }
+  function harderOptions(b) { return ALL_SETTINGS.filter(c => stricter(c, b) && solve(S.digits, modeOf(c), c.diff === 'hard')); }
+  function allowedNow(c) { // during a Go harder run, only stricter solvable settings
+    if (!(S.tab === 'daily' && S.active && S.base)) return true;
+    return harderOptions(S.base).some(x => x.diff === c.diff && x.ops === c.ops && x.join === c.join);
+  }
+  function modeLocked() { return S.tab === 'daily' && !S.active && !!dailyRecord(); } // switchable mid-run; fixed once today's daily is done
+  function renderOptions() {
+    const locked = modeLocked();
+    document.querySelectorAll('.checks input').forEach(c => {
+      c.checked = c.value === S[c.dataset.group];
+      const alt = 'toggle' in c.dataset ? (c.checked ? 'off' : 'on') : c.value; // the value a tap would switch to
+      c.disabled = locked || ((!c.checked || 'toggle' in c.dataset) && !allowedNow({diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: alt}));
+      c.closest('.check').classList.toggle('off', c.disabled && !locked);
+    });
+    document.querySelectorAll('.checks').forEach(g => g.classList.toggle('locked', locked));
+    $('board').classList.toggle('adv-on', S.m.adv);
+    $('carriageMode').textContent = label(S);
+  }
+  document.querySelectorAll('.checks input').forEach(c => c.addEventListener('change', () => {
+    const v = 'toggle' in c.dataset ? (c.checked ? 'on' : 'off') : c.value;
+    if (!modeLocked() && allowedNow({diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: v})) { S[c.dataset.group] = v; store.set(c.dataset.group, v); }
+    onOptionsChanged(); // re-ticks exactly one box per group
+  }));
+  function onOptionsChanged() {
+    renderOptions();
+    if (S.tab === 'unlimited') { // keep the same carriage; just clear the expression
+      if (S.revealed) return;
+      // same carriage, and no hint about whether it works with the new settings
+      S.tokens = []; S.cur = 0; S.active = true; feedback(''); renderExpr();
+    }
+    else if (S.active) { // switch mode mid-run: same clock, fresh expression
+      S.tokens = []; S.cur = 0; saveProgress(); renderExpr();
+      feedback('');
+    } else showDaily();
+  }
+
+  // board
+  function renderDigits(hidden) {
+    const box = $('digits'); box.innerHTML = '';
+    const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
+    const nextIdx = S.hard ? S.digits.findIndex((_, i) => !usedIdx.has(i)) : -1;
+    S.digits.forEach((d, i) => {
+      const b = document.createElement('button');
+      b.className = 'digit' + (hidden ? ' hidden' : '') + (usedIdx.has(i) ? ' used' : '') + (S.hard && i === nextIdx && S.active ? ' next' : '');
+      b.textContent = hidden ? '' : d;
+      b.disabled = hidden || !S.active || (!usedIdx.has(i) && S.hard && i !== nextIdx);
+      if (usedIdx.has(i)) b.title = 'Tap to remove';
+      b.addEventListener('click', () => usedIdx.has(i) ? removeDigit(i) : pushDigit(i));
+      box.appendChild(b);
+    });
+  }
+  // S.cur is the cursor: where the next digit or operator goes (0 = before the first token)
+  function clampCur() { if (S.cur == null || S.cur > S.tokens.length) S.cur = S.tokens.length; if (S.cur < 0) S.cur = 0; }
+  function insertTok(tok) { clampCur(); S.tokens.splice(S.cur, 0, tok); S.cur++; }
+  function backspace() { clampCur(); if (S.cur > 0) { S.tokens.splice(S.cur - 1, 1); S.cur--; } feedback(''); renderExpr(); }
+  function moveCur(to) { if (!S.active) return; S.cur = to; clampCur(); renderExpr(); }
+  function renderExpr() {
+    clampCur();
+    const e = $('expr');
+    if (!S.tokens.length) e.innerHTML = S.active ? '<span class="ph">Tap the numbers and symbols to make 10</span>' : '';
+    else {
+      let out = '';
+      S.tokens.forEach((t, k) => {
+        if (S.active && k === S.cur) out += '<span class="caret"></span>';
+        const sym = t.t === 'd' ? String(t.v) : t.v === 'r' ? RAD : SYM[t.v];
+        const spaced = t.t === 'o' && '+-*/'.includes(t.v);
+        out += '<span class="tk" data-k="' + k + '">' + (spaced ? '&nbsp;' : '') + sym + (spaced ? '&nbsp;' : '') + '</span>';
+      });
+      e.innerHTML = out;
+    }
+    if (S.active && S.cur >= S.tokens.length) e.insertAdjacentHTML('beforeend', '<span class="caret"></span>');
+    // live preview
+    // auto-check: win on 10, red if complete but wrong
+    const p = $('preview'); p.textContent = ''; p.className = 'preview';
+    let solved = false;
+    if (S.tokens.length) {
+      try {
+        const r = evaluate(S.tokens, S.digits, S.m, S.hard);
+        const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
+        p.textContent = '= ' + v;
+        if (r.complete && (!S.hard || r.ordered)) {
+          if (Math.abs(r.value - 10) < EPS) { p.classList.add('ten'); solved = S.active; }
+          else p.classList.add('miss');
+        }
+      } catch (err) { /* incomplete; no preview */ }
+    }
+    $('exprBox').classList.remove('bad');
+    if (S.active) $('exprBox').classList.remove('ok');
+    renderDigits(false);
+    if (solved) win();
+  }
+  function pushDigit(i) {
+    if (!S.active) return;
+    if (S.tokens.some(t => t.t === 'd' && t.i === i)) return;
+    if (S.hard) {
+      const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
+      const nextIdx = S.digits.findIndex((_, k) => !usedIdx.has(k));
+      if (i !== nextIdx) return;
+    }
+    clampCur();
+    const last = S.tokens[S.cur - 1], after = S.tokens[S.cur];
+    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join) { feedback('Turn on Join digits to join them.', 'info'); return; }
+    const tok = {t: 'd', i, v: S.digits[i]};
+    insertTok(tok);
+    feedback(''); renderExpr();
+  }
+  // tap a used digit to remove it (in Hard, also remove everything after it)
+  function removeDigit(i) {
+    if (!S.active) return;
+    const k = S.tokens.findIndex(t => t.t === 'd' && t.i === i);
+    if (k < 0) return;
+    if (S.hard) { S.tokens = S.tokens.slice(0, k); S.cur = k; }
+    else { S.tokens.splice(k, 1); S.cur = k; } // the next digit tapped fills this gap
+    feedback(''); renderExpr();
+  }
+  function pushOp(v) {
+    if (!S.active) return;
+    if ((v === '^' || v === 'r' || v === '!') && !S.m.adv) return;
+    insertTok({t: 'o', v}); feedback(''); renderExpr();
+  }
+  function typeDigit(d) {
+    const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
+    if (S.hard) {
+      const nextIdx = S.digits.findIndex((_, k) => !usedIdx.has(k));
+      if (nextIdx >= 0 && S.digits[nextIdx] === d) pushDigit(nextIdx);
+      else if (nextIdx >= 0) feedback('Next digit: ' + S.digits[nextIdx], 'info');
+      return;
+    }
+    const i = S.digits.findIndex((x, k) => x === d && !usedIdx.has(k));
+    if (i >= 0) pushDigit(i);
+  }
+  function submit() {
+    if (!S.active) return;
+    let r;
+    try { r = evaluate(S.tokens, S.digits, S.m, S.hard); }
+    catch (err) { bad(err.message); return; }
+    if (!r.complete) { bad('Use all four digits.'); return; }
+    if (S.hard && !r.ordered) { bad('Hard: use the digits in order.'); return; }
+    if (Math.abs(r.value - 10) > EPS) {
+      S.tries++; if (S.tab === 'daily') saveProgress();
+      const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
+      bad('That makes ' + v + ', not 10.'); return;
+    }
+    win();
+  }
+  function bad(msg) { const b = $('exprBox'); b.classList.remove('bad'); void b.offsetWidth; b.classList.add('bad'); feedback(msg, 'incorrect'); }
+
+  $('exprBox').addEventListener('click', e => {
+    if (!S.active) return;
+    const tk = e.target.closest('.tk');
+    if (!tk) { moveCur(S.tokens.length); return; }
+    const r = tk.getBoundingClientRect(), k = Number(tk.dataset.k);
+    moveCur(e.clientX < r.left + r.width / 2 ? k : k + 1);
+  });
+  document.querySelectorAll('#keys .key').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k;
+    if (k === 'clear') { S.tokens = []; S.cur = 0; feedback(''); renderExpr(); }
+    else if (k === 'back') backspace();
+    else if (k === 'enter') submit();
+    else pushOp(k);
+  }));
+  document.addEventListener('keydown', e => {
+    if ($('helpModal').classList.contains('show')) { if (e.key === 'Escape') closeHelp(); return; }
+    if ($('statsModal').classList.contains('show')) { if (e.key === 'Escape') closeStats(); return; }
+    if (!S.active || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (/^[0-9]$/.test(k)) typeDigit(Number(k));
+    else if ('+-*/()^!'.includes(k)) pushOp(k);
+    else if (k === 'x' || k === 'X') pushOp('*');
+    else if (k === 'r' || k === 'R') pushOp('r');
+    else if (k === 'Backspace') backspace();
+    else if (k === 'Delete') { clampCur(); if (S.cur < S.tokens.length) { S.tokens.splice(S.cur, 1); feedback(''); renderExpr(); } }
+    else if (k === 'ArrowLeft') moveCur(S.cur - 1);
+    else if (k === 'ArrowRight') moveCur(S.cur + 1);
+    else if (k === 'Home' || k === 'ArrowUp') moveCur(0);
+    else if (k === 'End' || k === 'ArrowDown') moveCur(S.tokens.length);
+    else if (k === 'Escape') { S.tokens = []; S.cur = 0; feedback(''); renderExpr(); }
+    else if (k === 'Enter') submit();
+    else return;
+    e.preventDefault();
+  });
+
+  // timer
+  function startTimer() {
+    clearInterval(S.tick);
+    const upd = () => {
+      $('timer').textContent = fmtTime(Date.now() - S.start);
+      if (S.tab === 'daily' && S.active && Date.now() - (S.lastSave || 0) > 5000) { S.lastSave = Date.now(); saveProgress(); }
+    };
+    upd(); S.tick = setInterval(upd, 250);
+  }
+  function stopTimer() { clearInterval(S.tick); S.tick = null; }
+  // The daily clock only runs while the page is open and showing
+  function pauseDaily() { if (S.tab !== 'daily' || !S.active || S.pausedAt) return; S.pausedAt = Date.now(); stopTimer(); saveProgress(); }
+  function resumeDaily() { if (!S.pausedAt) return; S.start += Date.now() - S.pausedAt; S.pausedAt = null; if (S.tab === 'daily' && S.active) startTimer(); saveProgress(); }
+  document.addEventListener('visibilitychange', () => document.hidden ? pauseDaily() : resumeDaily());
+  addEventListener('pagehide', pauseDaily);
+  addEventListener('pageshow', resumeDaily);
+
+  // daily
+  // daily results: {date: rec}, one per day; rec records the mode you finished in
+  function dailyAll() { return store.get('daily3', {}); }
+  function dailyRecord() { return dailyAll()[S.today] || null; }
+  function saveProgress() { if (S.practice) return; store.set('progress', {date: S.today, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null}); }
+  function showDaily() {
+    S.digits = dailyDigits(S.today);
+    const n = dayNumber(S.today);
+    $('carriageLabel').textContent = 'daily carriage #' + n;
+    document.querySelector('.carriage-meta').classList.remove('hidden-el');
+    $('dailyStartTitle').textContent = 'daily carriage #' + n;
+    $('timerLabel').textContent = 'Daily';
+    document.querySelector('.timer-wrap').classList.remove('hidden-el');
+    $('unlimitedLine').classList.add('hidden-el');
+    $('unlimitedBtns').classList.add('hidden-el');
+    const rec = dailyRecord();
+    const prog = store.get('progress', null);
+    S.tokens = []; S.cur = 0; feedback('');
+    if (prog && prog.date === S.today) {
+      // resume an in-progress run (refreshing doesn't reset the clock)
+      setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null;
+      beginDailyBoard();
+    } else if (rec) {
+      S.active = false; stopTimer(); S.base = null;
+      setCfg(rec);
+      $('timer').textContent = rec.solved ? fmtTime(rec.time) : '–';
+      $('dailyStart').classList.add('hidden-el');
+      $('board').classList.add('hidden-el');
+      showResult(rec);
+    } else {
+      S.active = false; stopTimer(); $('timer').textContent = '0:00';
+      $('dailyStart').classList.remove('hidden-el');
+      $('dailyResult').classList.add('hidden-el');
+      $('board').classList.add('hidden-el');
+    }
+    renderOptions(); renderStats();
+  }
+  function beginDailyBoard() {
+    S.active = true;
+    $('dailyStart').classList.add('hidden-el');
+    $('dailyResult').classList.add('hidden-el');
+    $('board').classList.remove('hidden-el');
+    $('dailyBtns').classList.remove('hidden-el');
+    startTimer(); renderOptions(); renderExpr();
+  }
+  $('dailyStartBtn').addEventListener('click', () => {
+    S.start = Date.now(); S.tries = 0; saveProgress(); beginDailyBoard();
+  });
+  // confirm with a second tap (confirm() is blocked in some browsers)
+  $('giveUpBtn').addEventListener('click', () => {
+    const b = $('giveUpBtn');
+    if (!b.classList.contains('confirm')) {
+      b.classList.add('confirm'); b.textContent = 'Tap again to give up';
+      clearTimeout(b._t); b._t = setTimeout(resetGiveUp, 3000);
+      return;
+    }
+    resetGiveUp(); finishDaily(false);
+  });
+  function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
+  function finishDaily(solved, elapsed, answer) {
+    if (!solved && (S.base || S.practice)) { // gave up on a harder or replay run: keep the earlier result
+      if (S.base) store.set('progress', null);
+      S.base = null; S.practice = false; S.active = false; stopTimer();
+      const prev = dailyRecord(); setCfg(prev);
+      $('timer').textContent = prev.solved ? fmtTime(prev.time) : '–';
+      $('board').classList.add('hidden-el');
+      showResult(prev); renderOptions(); renderStats();
+      return;
+    }
+    const prev = S.base ? dailyRecord() : null;
+    S.base = null;
+    const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
+    if (answer) rec.answer = answer;
+    // Go harder: keep every level solved today, each with the clock time it was solved at
+    if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time}]);
+    const all = dailyAll(); all[S.today] = rec; store.set('daily3', all); store.set('progress', null);
+    S.active = false; stopTimer();
+    if (solved) $('timer').textContent = fmtTime(rec.time);
+    $('board').classList.add('hidden-el');
+    showResult(rec); renderOptions(); renderStats();
+  }
+  function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time}]; }
+  function showResult(rec) {
+    const box = $('dailyResult'); box.classList.remove('hidden-el');
+    const canHarder = !rec.solved || harderOptions(rec).length > 0;
+    $('harderBtn').textContent = rec.solved ? 'Go harder' : 'Play anyway';
+    $('harderBtn').classList.toggle('hidden-el', !canHarder);
+    $('toUnlimitedBtn').classList.toggle('hidden-el', canHarder);
+    $('sharePreview').classList.add('hidden-el'); $('shareBox').classList.add('hidden-el');
+    const modeTxt = label(rec);
+    if (rec.solved) {
+      $('resTitle').textContent = 'you made10';
+      const lv = levelsOf(rec);
+      $('resSub').innerHTML = lv.length > 1
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map(l => '<div class="res-level">' + label(l) + ' <b>' + fmtTime(l.time) + '</b></div>').join('')
+        : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
+      $('resSolution').classList.toggle('hidden-el', !rec.answer);
+      if (rec.answer) $('resSolution').innerHTML = richExpr(rec.answer + ' = 10');
+    } else {
+      $('resTitle').textContent = 'gave up';
+      $('resSub').innerHTML = 'Carriage <b>' + S.digits.join(' ') + '</b> | ' + modeTxt;
+      $('resSolution').classList.remove('hidden-el');
+      $('resSolution').innerHTML = richExpr(prettyExpr(solve(S.digits, modeOf(rec), rec.diff === 'hard') || '') + ' = 10');
+    }
+  }
+  function streaks(all) {
+    const dates = Object.keys(all).filter(d => all[d].solved).sort();
+    let max = 0, run = 0, prev = null;
+    for (const d of dates) { run = prev && dayNumber(d) - dayNumber(prev) === 1 ? run + 1 : 1; max = Math.max(max, run); prev = d; }
+    const last = dates[dates.length - 1];
+    const gap = last ? dayNumber(S.today) - dayNumber(last) : 99;
+    return {cur: gap <= 1 ? run : 0, max};
+  }
+  function renderStats() {
+    const all = dailyAll(), st = streaks(all);
+    const times = Object.values(all).filter(r => r.solved).map(r => r.time);
+    const set = (k, v) => document.querySelectorAll('[data-stat="' + k + '"]').forEach(e => { e.textContent = v; });
+    set('played', Object.keys(all).length); set('streak', st.cur); set('max', st.max);
+    set('best', times.length ? fmtTime(Math.min(...times)) : '–');
+  }
+  function shareText() {
+    const rec = dailyRecord(); if (!rec) return '';
+    const lines = rec.solved ? levelsOf(rec).map(l => fmtTime(l.time) + ' | ' + label(l)) : ['Gave up'];
+    return ['🔟 make10 #' + dayNumber(S.today), ...lines, 'https://make10game.com'].join('\n');
+  }
+  function showShareBox(text) {
+    const box = $('shareBox'); box.value = text; box.classList.remove('hidden-el');
+    box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px';
+    box.focus(); box.select();
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    try { // older fallback
+      const t = $('shareBox'); t.value = text; t.classList.remove('hidden-el'); t.select();
+      if (document.execCommand('copy')) return true;
+    } catch (e) {}
+    return false;
+  }
+  $('shareBtn').addEventListener('click', async () => {
+    const text = shareText(); if (!text) return;
+    // phones get the share sheet; computers just copy
+    const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    if (touch && navigator.share) {
+      try { await navigator.share({text}); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const ok = await copyText(text);
+    $('shareBox').classList.add('hidden-el');
+    if (ok) { $('sharePreview').textContent = text; $('sharePreview').classList.remove('hidden-el'); toast('Copied'); }
+    else showShareBox(text); // couldn't copy: show a selectable box instead
+  });
+  $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
+  // same carriage, stricter setting; the clock carries on from your solved time
+  $('harderBtn').addEventListener('click', () => {
+    const rec = dailyRecord(); if (!rec) return;
+    if (!rec.solved) { // replay after giving up; the result stays "gave up"
+      S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0;
+      S.tokens = []; S.cur = 0; feedback(''); beginDailyBoard();
+      return;
+    }
+    const opts = harderOptions(rec); if (!opts.length) return;
+    const next = opts.sort((a, b) => rank(a) - rank(b))[0];
+    S.base = cfg(rec);
+    setCfg(next); saveCfg();
+    S.start = Date.now() - rec.time; S.tries = rec.tries || 0;
+    S.tokens = []; S.cur = 0; feedback('');
+    saveProgress(); beginDailyBoard();
+  });
+
+  // unlimited
+  let unlimitedRnd = Math.random;
+  function newUnlimited() {
+    const mode = S.m;
+    let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, mode, S.hard));
+    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false;
+    $('revealBtn').textContent = 'Show answer';
+    feedback(''); renderOptions(); renderExpr();
+  }
+  function showUnlimited() {
+    stopTimer();
+    $('timerLabel').textContent = 'Solved';
+    document.querySelector('.timer-wrap').classList.add('hidden-el');
+    $('timer').textContent = String(S.sessSolved);
+    $('carriageLabel').textContent = '';
+    document.querySelector('.carriage-meta').classList.add('hidden-el');
+    $('dailyStart').classList.add('hidden-el');
+    $('dailyResult').classList.add('hidden-el');
+    $('dailyBtns').classList.add('hidden-el');
+    $('board').classList.remove('hidden-el');
+    $('unlimitedLine').classList.remove('hidden-el');
+    $('unlimitedBtns').classList.remove('hidden-el');
+    renderUnlimitedStats();
+    newUnlimited();
+  }
+  function renderUnlimitedStats() {
+    $('sessSolved').textContent = S.sessSolved; $('sessStreak').textContent = S.sessStreak;
+    $('bestStreak').textContent = store.get('bestStreak', 0);
+    if (S.tab === 'unlimited') $('timer').textContent = String(S.sessSolved);
+  }
+  $('skipBtn').addEventListener('click', () => { if (!S.revealed) S.sessStreak = 0; renderUnlimitedStats(); newUnlimited(); });
+  // each tap shows the next distinct answer
+  $('revealBtn').addEventListener('click', () => {
+    if (!S.revealed) {
+      S.answers = allAnswers(S.digits, S.m, S.hard); S.ansIdx = 0;
+      S.revealed = true; S.sessStreak = 0; S.active = false; renderUnlimitedStats(); renderExpr();
+    } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
+    const n = S.answers.length;
+    if (!n) { feedback('No answer with these settings.', 'info'); return; }
+    feedback((n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n + ': ' : '') + prettyExpr(S.answers[S.ansIdx]) + ' = 10', 'info');
+    $('revealBtn').textContent = n > 1 ? 'Another answer' : 'Show answer';
+  });
+
+  // win
+  function exprText() {
+    return S.tokens.map(t => t.t === 'd' ? String(t.v) : ('+-*/'.includes(t.v) ? ' ' + SYM[t.v] + ' ' : SYM[t.v])).join('');
+  }
+  function win() {
+    S.active = false;
+    const c = document.querySelector('#expr .caret'); if (c) c.remove();
+    $('exprBox').classList.add('ok');
+    const elapsed = Date.now() - S.start;
+    if (S.tab === 'daily') stopTimer();
+    document.querySelectorAll('#digits .digit').forEach(b => { b.classList.add('win'); b.disabled = true; });
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (S.tab === 'daily' && S.practice) {
+      setTimeout(() => {
+        S.practice = false; S.active = false;
+        $('board').classList.add('hidden-el'); $('timer').textContent = '–';
+        showResult(dailyRecord()); renderOptions(); toast('Solved');
+      }, reduce ? 300 : 1300);
+    } else if (S.tab === 'daily') {
+      const answer = exprText();
+      setTimeout(() => finishDaily(true, elapsed, answer), reduce ? 300 : 1300);
+    } else {
+      S.sessSolved++; S.sessStreak++;
+      if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
+      renderUnlimitedStats();
+      feedback('');
+      setTimeout(() => { if (S.tab === 'unlimited') newUnlimited(); }, reduce ? 600 : 1500);
+    }
+  }
+
+  // tabs / help / countdown
+  function setTab(t) {
+    if (S.tab === 'daily' && S.active && t !== 'daily') { saveProgress(); stopTimer(); S.active = false; S.practice = false; } // the daily clock pauses until you come back
+    S.tab = t;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    if (t === 'daily') { setCfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)}); showDaily(); }
+    else { setCfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}); showUnlimited(); }
+  }
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  function openStats() { renderStats(); $('statsModal').classList.add('show'); }
+  function closeStats() { $('statsModal').classList.remove('show'); }
+  $('statsBtn').addEventListener('click', openStats);
+  $('statsClose').addEventListener('click', closeStats);
+  $('statsModal').addEventListener('click', e => { if (e.target.id === 'statsModal') closeStats(); });
+  function openHelp() { $('helpModal').classList.add('show'); }
+  function closeHelp() { $('helpModal').classList.remove('show'); store.set('seenHelp', true); }
+  $('helpBtn').addEventListener('click', openHelp);
+  $('helpClose').addEventListener('click', closeHelp);
+  $('helpModal').addEventListener('click', e => { if (e.target.id === 'helpModal') closeHelp(); });
+  function tickCountdown() {
+    const now = new Date();
+    const t = sydneyDate(now);
+    if (t !== S.today) { S.today = t; if (S.tab === 'daily' && !S.active) showDaily(); }
+    // ms until next Sydney midnight
+    const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(now);
+    const g = k => Number(parts.find(p => p.type === k).value);
+    const left = 86400 - (g('hour') * 3600 + g('minute') * 60 + g('second'));
+    const nextTxt = [Math.floor(left / 3600), Math.floor(left % 3600 / 60), left % 60].map(x => String(x).padStart(2, '0')).join(':');
+    document.querySelectorAll('[data-stat=\"next\"]').forEach(e => { e.textContent = nextTxt; });
+  }
+  setInterval(tickCountdown, 1000); tickCountdown();
+
+  if (new URLSearchParams(location.search).get('mode') === 'unlimited') setTab('unlimited'); else showDaily();
+  if (!store.get('seenHelp', false)) openHelp();
+})();
+</script>
+<script src="https://jackbuzzie.com/quizzes/site.js" data-accent="#F99D1C" defer></script>
+</body>
+</html>
