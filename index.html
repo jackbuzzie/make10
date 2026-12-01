@@ -675,7 +675,8 @@ if (typeof document !== 'undefined') (function () {
     clampCur();
     const e = $('expr');
     if (!S.tokens.length) e.innerHTML = !S.active ? ''
-      : '<span class="ph">' + TAP + ' the numbers and symbols to make 10</span>';
+      : TAP === 'Click' ? '<span class="caret"></span>' // computers: just the cursor, they'll type
+      : '<span class="ph">Tap the numbers and symbols to make 10</span>';
     else {
       let out = '';
       S.tokens.forEach((t, k) => {
