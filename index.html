@@ -21,6 +21,7 @@
 <meta name="twitter:image" content="https://make10game.com/previews/make10.png?v=2">
 <link rel="icon" href="icons/make10.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/make10.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="make10">
@@ -232,6 +233,12 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
   .key{height:clamp(40px,6.6vh,54px);}
   .btn{height:42px;}
 }
+/* add to home screen: a quiet line under a finished daily, phones only */
+.a2hs{margin-top:12px;text-align:center;font-size:.85rem;color:var(--muted);}
+.a2hs button{border:none;background:none;font:inherit;color:inherit;cursor:pointer;padding:4px 2px;}
+#a2hsBtn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
+.a2hs-x{margin-left:6px;opacity:.6;}
+.a2hs-how{margin-top:4px;line-height:1.5;}
 </style>
 </head>
 <body>
@@ -316,6 +323,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       <div><div class="stat-num" data-stat="best">–</div><div class="stat-label">Best time</div></div>
     </div>
     <div class="next-in" id="resNext">Next carriage in <b data-stat="next">--:--:--</b></div>
+    <div class="a2hs hidden-el" id="a2hs"><button type="button" id="a2hsBtn">Add make10 to your home screen</button><button type="button" class="a2hs-x" id="a2hsX" aria-label="Not now">×</button><div class="a2hs-how hidden-el" id="a2hsHow"></div></div>
   </div>
 
   <!-- Board -->
@@ -1092,6 +1100,24 @@ if (typeof document !== 'undefined') (function () {
     resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
   });
   function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
+  // add to home screen: offered under every finished daily on phones (not once installed); × hides it for a week
+  let installEvt = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+  addEventListener('appinstalled', () => { installEvt = null; $('a2hs').classList.add('hidden-el'); });
+  function renderA2hs() {
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+    const hidden = installed || !phone || S.tab !== 'daily' || Date.now() < store.get('a2hsHideUntil', 0);
+    $('a2hs').classList.toggle('hidden-el', hidden); $('a2hsHow').classList.add('hidden-el');
+  }
+  $('a2hsBtn').addEventListener('click', async () => {
+    if (window.gcEvent) gcEvent('Home screen');
+    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('a2hs').classList.add('hidden-el'); installEvt = null; return; }
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    $('a2hsHow').textContent = ios ? 'Tap Share, then Add to Home Screen' : 'Open your browser menu, then Add to Home screen';
+    $('a2hsHow').classList.remove('hidden-el');
+  });
+  $('a2hsX').addEventListener('click', () => { store.set('a2hsHideUntil', Date.now() + 7 * 864e5); $('a2hs').classList.add('hidden-el'); });
   function finishDaily(solved, elapsed, answer, raw) {
     S.shareLevel = null; // a new result: show the hardest level again
     if (!solved && (S.base || S.practice)) { // gave up on a harder or replay run: keep the earlier result
@@ -1186,6 +1212,7 @@ if (typeof document !== 'undefined') (function () {
   });
   function showResult(rec) {
     const box = $('dailyResult'); box.classList.remove('hidden-el');
+    renderA2hs();
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
     const canHarder = !rec.solved || harderOptions(rec).length > 0;
     $('harderBtn').textContent = rec.solved ? 'Go harder' : 'Play anyway';
