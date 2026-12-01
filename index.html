@@ -1375,7 +1375,10 @@ if (typeof document !== 'undefined') (function () {
     } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
     const n = S.answers.length;
     if (!n) { feedback('No answer with these settings.', 'info'); return; }
-    feedback((n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n + ': ' : '') + prettyExpr(S.answers[S.ansIdx]) + ' = 10', 'info');
+    // shown where the sum is typed, so there's no gap above it
+    feedback(''); $('exprBox').classList.remove('bad');
+    $('expr').innerHTML = richExpr(prettyExpr(S.answers[S.ansIdx]) + ' = 10');
+    const p = $('preview'); p.className = 'preview'; p.textContent = n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n : '';
     $('revealBtn').textContent = n > 1 ? 'Another answer' : 'Show answer';
   });
 
