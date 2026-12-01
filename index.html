@@ -213,7 +213,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .modal li + li{margin-top:4px;}
 .modal code{background:var(--bg);padding:1px 6px;border-radius:6px;font-family:inherit;font-weight:600;}
 .modal .btn{width:100%;margin-top:20px;}
-.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%) translateY(-10px);background:var(--text);color:var(--on-text);padding:10px 16px;border-radius:12px;font-size:.88rem;font-weight:600;opacity:0;transition:all .25s;z-index:60;pointer-events:none;}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);background:var(--text);color:var(--on-text);padding:10px 16px;border-radius:12px;font-size:.88rem;font-weight:600;opacity:0;transition:all .25s;z-index:60;pointer-events:none;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 @media (max-width:400px){
   .digit{font-size:2.3rem;border-radius:14px;}
@@ -865,7 +865,7 @@ if (typeof document !== 'undefined') (function () {
     }
     clampCur();
     const last = S.tokens[S.cur - 1], after = S.tokens[S.cur];
-    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join && !autoOn('join', 'on', 'Joining')) { feedback('Joining isn\'t available here.', 'info'); return; }
+    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join && !autoOn('join', 'on', 'Joining on')) { feedback('Joining isn\'t available here.', 'info'); return; }
     const tok = {t: 'd', i, v: S.digits[i]};
     insertTok(tok);
     feedback(''); renderExpr();
@@ -904,10 +904,10 @@ if (typeof document !== 'undefined') (function () {
     renderHint();
   }));
   // using Joining or an advanced operator turns that setting on (your result still only counts what your answer used)
-  function autoOn(group, v, name) {
+  function autoOn(group, v, note) {
     const next = {...cfg(S), [group]: v};
     if (!allowedNow(next) || !possible(next)) return false;
-    S[group] = v; store.set(group, v); renderOptions(); toast(name + ' on');
+    S[group] = v; store.set(group, v); renderOptions(); toast(note);
     return true;
   }
   // the strictest settings an answer fits: in order → Hard, no ^ √ ! → Simple, no joined digits → no Join
@@ -918,7 +918,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function pushOp(v) {
     if (!S.active || hinted(v)) return;
-    if ((v === '^' || v === 'r' || v === '!') && !S.m.adv && !autoOn('ops', 'advanced', 'Advanced')) return;
+    if ((v === '^' || v === 'r' || v === '!') && !S.m.adv && !autoOn('ops', 'advanced', 'Switched to Advanced')) return;
     insertTok({t: 'o', v}); feedback(''); renderExpr();
   }
   function typeDigit(d) {
