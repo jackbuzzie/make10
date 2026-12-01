@@ -1046,6 +1046,8 @@ if (typeof document !== 'undefined') (function () {
   const dateOf = n => new Date(Date.parse(LAUNCH + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const shortDate = d => { const t = new Date(d + 'T00:00:00Z'), f = o => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...o}).format(t); return f({weekday: 'short'}) + ' ' + t.getUTCDate() + ' ' + f({month: 'short'}) + ' ' + String(t.getUTCFullYear()).slice(2); };
   // difficulty is the same forever for a day, so keep it rather than work it out each visit (key changes if the ratings are recalibrated)
+  // difficulty is hidden until real solve times can rate puzzles (flip to true to show it again)
+  const SHOW_DIFF = false;
   const DKEY = 'diffs_' + hashStr(JSON.stringify([TIER_RANKS, DIFF_RANKS, 'sum10', 'lean20', 'brackets'])).toString(36);
   function diffOf(d) {
     const c = store.get(DKEY, {});
@@ -1065,11 +1067,11 @@ if (typeof document !== 'undefined') (function () {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'arch-row';
       b.innerHTML = '<span class="arch-n">#' + n + '</span><span class="arch-date">' + shortDate(d) + '</span>'
-        + '<span class="arch-diff">' + (cached[d] != null ? cached[d] + '%' : '') + '</span>'
+        + '<span class="arch-diff">' + (SHOW_DIFF && cached[d] != null ? cached[d] + '%' : '') + '</span>'
         + '<span class="arch-res' + (rec ? rec.solved ? ' ok' : ' no' : '') + '">' + res + '</span>';
       b.addEventListener('click', () => { S.day = d; showDaily(); scrollTo(0, 0); });
       list.appendChild(b);
-      if (cached[d] == null) todo.push([d, b.querySelector('.arch-diff')]);
+      if (SHOW_DIFF && cached[d] == null) todo.push([d, b.querySelector('.arch-diff')]);
     }
     list.classList.remove('hidden-el');
     // fill in uncached difficulties a few at a time so the list shows straight away
@@ -1101,12 +1103,12 @@ if (typeof document !== 'undefined') (function () {
     $('cRateLbl').textContent = arch ? 'Solved' : 'Solved today';
     S.digits = dailyDigits(S.day);
     const n = dayNumber(S.day);
-    const diffPct = diffOf(S.day);
-    $('carriageLabel').innerHTML = 'daily carriage #' + n + ' | difficulty <b>' + diffPct + '%</b>';
-    $('resDiff').innerHTML = 'Difficulty <b>' + diffPct + '%</b>';
+    const diffPct = SHOW_DIFF ? diffOf(S.day) : null;
+    $('carriageLabel').innerHTML = 'daily carriage #' + n + (SHOW_DIFF ? ' | difficulty <b>' + diffPct + '%</b>' : '');
+    $('resDiff').innerHTML = SHOW_DIFF ? 'Difficulty <b>' + diffPct + '%</b>' : ''; $('resDiff').classList.toggle('hidden-el', !SHOW_DIFF);
     document.querySelector('.carriage-meta').classList.remove('hidden-el');
     $('dailyStartTitle').textContent = 'daily carriage #' + n;
-    $('dailyDiff').innerHTML = (arch ? shortDate(S.day) + ' | ' : '') + 'Difficulty <b>' + diffPct + '%</b>';
+    $('dailyDiff').innerHTML = SHOW_DIFF ? (arch ? shortDate(S.day) + ' | ' : '') + 'Difficulty <b>' + diffPct + '%</b>' : arch ? shortDate(S.day) : '';
     $('timerLabel').textContent = 'Daily';
     document.querySelector('.timer-wrap').classList.remove('hidden-el');
     $('unlimitedLine').classList.add('hidden-el');
@@ -1408,7 +1410,7 @@ if (typeof document !== 'undefined') (function () {
     $('revealBtn').textContent = 'Show answer';
     feedback(''); renderOptions(); renderExpr();
   }
-  function showUnlimitedDiff() { const p = predictedDifficulty(S.digits); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
+  function showUnlimitedDiff() { const p = SHOW_DIFF && predictedDifficulty(S.digits); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
   function showUnlimited() {
     stopTimer();
     $('archiveList').classList.add('hidden-el');

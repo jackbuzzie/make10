@@ -1,7 +1,6 @@
 // builds archive/<date>/index.html for every past daily, archive/index.html and sitemap.xml
 // run at deploy time (see .github/workflows/pages.yml); output isn't committed
 const fs = require('fs'), path = require('path');
-const {dailyDigits, predictedDifficulty} = require('./difficulty-load.js');
 
 const ROOT = path.join(__dirname, '..'), SITE = 'https://make10game.com';
 const LAUNCH = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/const LAUNCH = '([\d-]+)'/)[1];
@@ -56,12 +55,12 @@ const out = path.join(ROOT, 'archive');
 fs.rmSync(out, {recursive: true, force: true});
 const rows = [], urls = [SITE + '/', SITE + '/archive/'];
 for (let n = last; n >= 0; n--) {
-  const d = dateOf(n), diff = predictedDifficulty(dailyDigits(d)), url = `${SITE}/archive/${d}/`;
+  const d = dateOf(n), url = `${SITE}/archive/${d}/`;
   fs.mkdirSync(path.join(out, d), {recursive: true});
   fs.writeFileSync(path.join(out, d, 'index.html'), page(
     `make10 #${n}`, `Use all four digits to make 10 | puzzle #${n}, ${longDate(d)}`, url,
     `<h1><a href="/">make10</a> #${n}</h1>
-<p>${longDate(d)} · ${diff}% difficulty</p>
+<p>${longDate(d)}</p>
 <a class="btn" href="/?day=${d}">Play</a>
 <a class="more" href="/archive/">All puzzles</a>`));
   rows.push(`<li><a href="/archive/${d}/">#${n}<span>${longDate(d)}</span></a></li>`);
