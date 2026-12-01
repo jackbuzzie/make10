@@ -1036,6 +1036,9 @@ if (typeof document !== 'undefined') (function () {
   // opens the phone's share menu (also on computers whose browser has one)
   $('shareBtn').addEventListener('click', async () => {
     const text = shareText(); if (!text) return;
+    // also copy the full result, so it's on the clipboard whatever they pick in the share menu
+    // (not awaited: phones only allow the share menu straight after the tap)
+    try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) {}
     try { await navigator.share({text: shareText(false), url: 'https://make10game.com'}); }
     catch (e) { if (!e || e.name !== 'AbortError') copyResult(); }
   });
