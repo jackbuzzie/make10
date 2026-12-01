@@ -1155,7 +1155,9 @@ if (typeof document !== 'undefined') (function () {
     $('cFast').classList.toggle('hide', !mine); $('cRare').classList.toggle('hide', !mine);
     $('community').querySelector('.stats').classList.toggle('c1', !mine);
     if (mine) {
-      $('cFastNum').textContent = st.fasterThan == null ? '1st' : st.fasterThan + '%';
+      const hint = !!levelsOf(rec)[0].hint; // stats use the first solve of the day
+      $('cFastNum').textContent = (st.fasterThan == null ? '1st' : st.fasterThan + '%') + (hint ? '*' : '');
+      $('cFast').title = hint ? '* with a hint' : '';
       $('cFastLbl').textContent = st.fasterThan == null ? 'To solve today' : 'Faster than';
       $('cRareNum').textContent = st.answerShare + '%';
     }
@@ -1198,7 +1200,7 @@ if (typeof document !== 'undefined') (function () {
       $('resTitle').textContent = 'you made10';
       const lv = levelsOf(rec), pick = pickedLevel(rec);
       $('resSub').innerHTML = lv.length > 1
-        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + '</b></button>').join('')
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + (l.hint ? '*' : '') + '</b></button>').join('')
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
       const ans = pick.answer || (pick === lv[lv.length - 1] ? rec.answer : null); // older results only kept the last answer
       $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.remove('more');
