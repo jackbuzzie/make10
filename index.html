@@ -953,8 +953,18 @@ if (typeof document !== 'undefined') (function () {
   }
   function shareText() {
     const rec = dailyRecord(); if (!rec) return '';
-    const lines = rec.solved ? levelsOf(rec).map(l => fmtTime(l.time) + ' | ' + label(l)) : ['Gave up'];
-    return ['🔟 make10 #' + dayNumber(S.today) + (rec.solved ? ' ✅' : ' ❌'), ...lines, 'https://make10game.com'].join('\n');
+    const lv = rec.solved ? levelsOf(rec) : null;
+    const top = cfg(lv ? lv[lv.length - 1] : rec); // hardest level reached
+    const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
+    return [
+      keycaps,
+      '🔟 make10 #' + dayNumber(S.today) + (rec.solved ? ' ✅' : ' ❌'),
+      ...(rec.solved ? ['⏱️ ' + fmtTime(lv[lv.length - 1].time)] : []),
+      top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
+      top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
+      ...(top.join === 'on' ? ['🔗 Join'] : []),
+      'make10game.com',
+    ].join('\n');
   }
   function showShareBox(text) {
     const box = $('shareBox'); box.value = text; box.classList.remove('hidden-el');
