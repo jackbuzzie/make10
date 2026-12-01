@@ -733,10 +733,16 @@ if (typeof document !== 'undefined') (function () {
     if (ops !== 'simple') ops = 'advanced';
     return {diff, ops, join};
   }
-  // every daily starts on the hardest setting its carriage can be solved with; ease off once the clock is running
-  function dailyStart(ds) {
+  // Unlimited New: the hardest setting the carriage can be solved on
+  function hardestStart(ds) {
     const order = ALL_SETTINGS.slice().sort((a, b) => rank(b) - rank(a) || DR[b.diff] - DR[a.diff] || OR[b.ops] - OR[a.ops]);
     return order.find(c => solve(ds, modeOf(c), c.diff === 'hard')) || order[order.length - 1];
+  }
+  // daily starts friendly: Easy | Simple if it works, otherwise the fewest extra tools (Joining before Advanced).
+  // Keen players use Go harder, and answers that fit a stricter setting count as it anyway.
+  function dailyStart(ds) {
+    const order = SETTING_COSTS.filter(c => c.diff === 'easy');
+    return order.find(c => solve(ds, modeOf(c), false)) || order[order.length - 1];
   }
   const S = {
     tab: 'daily', ...cfg({diff: store.get('diff', 'hard'), ops: store.get('ops', 'simple'), join: store.get('join', 'off')}),
@@ -1388,7 +1394,7 @@ if (typeof document !== 'undefined') (function () {
     // any carriage that can be solved somehow; if your settings can't solve it, switch to the hardest that can
     let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
-    setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : dailyStart(d));
+    setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
     S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false;
     $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
