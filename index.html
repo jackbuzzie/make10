@@ -803,11 +803,12 @@ if (typeof document !== 'undefined') (function () {
     const box = $('digits'); box.innerHTML = '';
     const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
     const nextIdx = S.hard ? S.digits.findIndex((_, i) => !usedIdx.has(i)) : -1;
+    const canEasy = S.hard && allowedNow({...cfg(S), diff: 'easy'}) && possible({...cfg(S), diff: 'easy'});
     S.digits.forEach((d, i) => {
       const b = document.createElement('button');
       b.className = 'digit' + (hidden ? ' hidden' : '') + (usedIdx.has(i) ? ' used' : '') + (S.hard && i === nextIdx && S.active ? ' next' : '');
       b.textContent = hidden ? '' : d;
-      b.disabled = hidden || !S.active || (!usedIdx.has(i) && S.hard && i !== nextIdx);
+      b.disabled = hidden || !S.active || (!usedIdx.has(i) && S.hard && i !== nextIdx && !canEasy); // out of order switches to Easy where it can
       if (usedIdx.has(i)) b.title = TAP + ' to remove';
       b.addEventListener('click', () => usedIdx.has(i) ? removeDigit(i) : pushDigit(i));
       box.appendChild(b);
@@ -861,7 +862,7 @@ if (typeof document !== 'undefined') (function () {
     if (S.hard) {
       const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
       const nextIdx = S.digits.findIndex((_, k) => !usedIdx.has(k));
-      if (i !== nextIdx) return;
+      if (i !== nextIdx && !autoOn('diff', 'easy', 'Switched to Easy')) return; // out of order: Easy, unless that isn't allowed here
     }
     clampCur();
     const last = S.tokens[S.cur - 1], after = S.tokens[S.cur];
@@ -925,8 +926,10 @@ if (typeof document !== 'undefined') (function () {
     const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
     if (S.hard) {
       const nextIdx = S.digits.findIndex((_, k) => !usedIdx.has(k));
-      if (nextIdx >= 0 && S.digits[nextIdx] === d) pushDigit(nextIdx);
-      else if (nextIdx >= 0) feedback('Next digit: ' + S.digits[nextIdx], 'info');
+      if (nextIdx >= 0 && S.digits[nextIdx] === d) return pushDigit(nextIdx);
+      const j = S.digits.findIndex((x, k) => x === d && !usedIdx.has(k));
+      if (j >= 0 && allowedNow({...cfg(S), diff: 'easy'})) return pushDigit(j); // switches to Easy
+      if (nextIdx >= 0) feedback('Next digit: ' + S.digits[nextIdx], 'info');
       return;
     }
     const i = S.digits.findIndex((x, k) => x === d && !usedIdx.has(k));
