@@ -1104,8 +1104,11 @@ if (typeof document !== 'undefined') (function () {
     req.then(st => { if (st && S.day === day && S.tab === tab) renderCommunity(st, rec); else box.classList.add('hidden-el'); })
        .catch(() => box.classList.add('hidden-el'));
   }
+  const MIN_PLAYERS = 20; // too few players and the numbers mean nothing
   function renderCommunity(st, rec) {
-    const box = $('community'); box.classList.remove('hidden-el');
+    const box = $('community');
+    if (!st.players || st.players < MIN_PLAYERS) { box.classList.add('hidden-el'); return; }
+    box.classList.remove('hidden-el');
     const mine = rec.solved && st.answerShare != null;
     $('cFast').classList.toggle('hide', !mine); $('cRare').classList.toggle('hide', !mine);
     $('community').querySelector('.stats').classList.toggle('c1', !mine);
