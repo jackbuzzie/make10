@@ -26,6 +26,8 @@ const page = (title, desc, url, body) => `<!DOCTYPE html>
 <meta property="og:image" content="${SITE}/previews/make10.png?v=2">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icons/make10.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/make10-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/icons/make10-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="/icons/make10.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
