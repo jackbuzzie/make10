@@ -1373,8 +1373,9 @@ if (typeof document !== 'undefined') (function () {
   }
   setInterval(tickCountdown, 1000); tickCountdown();
 
-  const qMode = new URLSearchParams(location.search).get('mode');
-  if (qMode === 'unlimited' || qMode === 'archive') setTab(qMode); else showDaily();
+  const qs = new URLSearchParams(location.search), qMode = qs.get('mode'), qDay = qs.get('day');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(qDay) && qDay >= LAUNCH && qDay < S.today) { setTab('archive'); S.day = qDay; showDaily(); } // /?day=: a past daily, from the archive pages
+  else if (qMode === 'unlimited' || qMode === 'archive') setTab(qMode); else showDaily();
   if (!store.get('seenHelp', false)) openHelp();
 })();
 </script>
