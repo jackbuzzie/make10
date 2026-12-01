@@ -167,6 +167,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .result-sub{font-size:.92rem;color:var(--muted);line-height:1.55;}
 .result-sub b{color:var(--text);font-weight:700;}
 .solution{font-size:1.15rem;font-weight:700;background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:14px;word-break:break-word;}
+.solution.more{cursor:pointer;user-select:none;}
+.sol-count{font-size:.75rem;font-weight:600;color:var(--muted);margin-bottom:4px;}
 .community{margin-top:16px;}
 .stats.c3{grid-template-columns:repeat(3,1fr);}
 .stats.c1{grid-template-columns:1fr;}
@@ -1041,6 +1043,17 @@ if (typeof document !== 'undefined') (function () {
   function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer}]; }
   // which solved level the result card (answer + share text) is showing; defaults to the hardest
   function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel != null ? S.shareLevel : lv.length - 1, lv.length - 1)]; }
+  // gave up: every answer, one at a time (tap for the next), like Show answer in unlimited
+  function showGaveUpAnswer() {
+    const a = S.gaveUpAnswers || [], n = a.length, el = $('resSolution');
+    el.classList.toggle('more', n > 1);
+    el.innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (S.gaveUpIdx + 1) + ' of ' + n + ' | tap for another</div>' : '') + richExpr(prettyExpr(a[S.gaveUpIdx] || '') + ' = 10');
+  }
+  $('resSolution').addEventListener('click', () => {
+    const rec = dailyRecord(); const n = (S.gaveUpAnswers || []).length;
+    if (!rec || rec.solved || S.active || n < 2) return;
+    S.gaveUpIdx = (S.gaveUpIdx + 1) % n; showGaveUpAnswer();
+  });
   function showResult(rec) {
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
@@ -1059,7 +1072,7 @@ if (typeof document !== 'undefined') (function () {
         ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + '</b></button>').join('')
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
       const ans = pick.answer || (pick === lv[lv.length - 1] ? rec.answer : null); // older results only kept the last answer
-      $('resSolution').classList.toggle('hidden-el', !ans);
+      $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.remove('more');
       if (ans) $('resSolution').innerHTML = richExpr(ans + ' = 10');
     } else {
       $('resTitle').textContent = 'gave up';
@@ -1067,8 +1080,8 @@ if (typeof document !== 'undefined') (function () {
       $('resSolution').classList.remove('hidden-el');
       // an answer on their settings, or else on the nearest looser one that has one
       const tries = [cfg(rec), {...cfg(rec), ops: 'advanced'}, {...cfg(rec), diff: 'easy'}, {diff: 'easy', ops: 'advanced', join: 'off'}, {diff: 'easy', ops: 'advanced', join: 'on'}];
-      let ans = null; for (const t of tries) { ans = solve(S.digits, modeOf(t), t.diff === 'hard'); if (ans) break; }
-      $('resSolution').innerHTML = richExpr(prettyExpr(ans || '') + ' = 10');
+      let ans = []; for (const t of tries) { ans = allAnswers(S.digits, modeOf(t), t.diff === 'hard'); if (ans.length) break; }
+      S.gaveUpAnswers = ans; S.gaveUpIdx = 0; showGaveUpAnswer();
     }
     $('sharePreview').textContent = shareText(); $('sharePreview').classList.remove('hidden-el');
     loadCommunity(rec);
