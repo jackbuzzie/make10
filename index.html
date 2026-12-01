@@ -942,7 +942,7 @@ if (typeof document !== 'undefined') (function () {
   function shareText() {
     const rec = dailyRecord(); if (!rec) return '';
     const lines = rec.solved ? levelsOf(rec).map(l => fmtTime(l.time) + ' | ' + label(l)) : ['Gave up'];
-    return ['🔟 make10 #' + dayNumber(S.today), ...lines, 'https://make10game.com'].join('\n');
+    return ['🔟 make10 #' + dayNumber(S.today) + (rec.solved ? ' ✅' : ' ❌'), ...lines, 'https://make10game.com'].join('\n');
   }
   function showShareBox(text) {
     const box = $('shareBox'); box.value = text; box.classList.remove('hidden-el');
