@@ -1105,7 +1105,7 @@ if (typeof document !== 'undefined') (function () {
     req.then(st => { if (st && S.day === day && S.tab === tab) renderCommunity(st, rec); else box.classList.add('hidden-el'); })
        .catch(() => box.classList.add('hidden-el'));
   }
-  const MIN_PLAYERS = 20; // too few players and the numbers mean nothing
+  const MIN_PLAYERS = 10; // too few players and the numbers mean nothing
   function renderCommunity(st, rec) {
     const box = $('community');
     if (!st.players || st.players < MIN_PLAYERS) { box.classList.add('hidden-el'); return; }
