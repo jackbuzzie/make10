@@ -188,6 +188,18 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .streak-line{display:flex;justify-content:center;gap:18px;font-size:.85rem;color:var(--muted);}
 .streak-line b{color:var(--text);font-weight:700;}
 .hidden-el{display:none !important;}
+/* archive */
+.archive{display:flex;flex-direction:column;}
+.arch-row{display:grid;grid-template-columns:44px 1fr auto 52px;align-items:center;gap:10px;width:100%;padding:14px 6px;border:none;border-bottom:1px solid var(--line);background:none;font:inherit;text-align:left;cursor:pointer;border-radius:0;transition:background .15s;}
+.arch-row:last-child{border-bottom:none;}
+.arch-row:hover{background:var(--key);}
+.arch-n{font-weight:800;}
+.arch-date{color:var(--muted);font-size:.9rem;}
+.arch-diff{color:var(--muted);font-size:.85rem;}
+.arch-res{text-align:right;font-weight:700;font-size:.9rem;}
+.arch-res.ok{color:var(--good);}
+.arch-res.no{color:var(--muted);font-weight:500;}
+.arch-empty{text-align:center;color:var(--muted);font-size:.92rem;padding:24px 0;}
 /* modal */
 .modal-bg{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(6px);z-index:50;display:none;align-items:center;justify-content:center;padding:16px;}
 .modal-bg.show{display:flex;}
@@ -225,6 +237,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
   <div class="tabs">
     <button class="tab active" data-tab="daily">Daily</button>
     <button class="tab" data-tab="unlimited">Unlimited</button>
+    <button class="tab" data-tab="archive">Archive</button>
   </div>
 
   <div class="settings" id="settings">
@@ -246,6 +259,9 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     </div>
   </div>
 
+  <!-- Archive: past dailies -->
+  <div class="archive hidden-el" id="archiveList"></div>
+
   <!-- Daily: start -->
   <div class="card start-card" id="dailyStart">
     <h2 id="dailyStartTitle">daily carriage</h2>
@@ -264,7 +280,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       <div class="stats c3">
         <div id="cFast"><div class="stat-num" id="cFastNum">–</div><div class="stat-label" id="cFastLbl">Faster than</div></div>
         <div id="cRare"><div class="stat-num" id="cRareNum">–</div><div class="stat-label">Found your answer</div></div>
-        <div><div class="stat-num" id="cRateNum">–</div><div class="stat-label">Solved today</div></div>
+        <div><div class="stat-num" id="cRateNum">–</div><div class="stat-label" id="cRateLbl">Solved today</div></div>
       </div>
       <svg class="curve" id="cCurve" viewBox="0 0 240 56" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="curve-axis"><span>0:00</span><span id="cPlayers"></span><span id="cAxisMax"></span></div>
@@ -278,6 +294,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="row" style="margin-top:10px">
       <button class="btn btn-secondary" id="harderBtn">Go harder</button>
       <button class="btn btn-secondary" id="toUnlimitedBtn">Play unlimited</button>
+      <button class="btn btn-secondary hidden-el" id="toArchiveBtn">All puzzles</button>
     </div>
     <div class="divider"></div>
     <div class="stats">
@@ -286,7 +303,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       <div><div class="stat-num" data-stat="max">0</div><div class="stat-label">Best streak</div></div>
       <div><div class="stat-num" data-stat="best">–</div><div class="stat-label">Best time</div></div>
     </div>
-    <div class="next-in">Next carriage in <b data-stat="next">--:--:--</b></div>
+    <div class="next-in" id="resNext">Next carriage in <b data-stat="next">--:--:--</b></div>
   </div>
 
   <!-- Board -->
@@ -356,6 +373,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     </ul>
     <h3>Daily</h3>
     <p>Resets at midnight, Sydney time.</p>
+    <h3>Archive</h3>
+    <p>Play any past daily. Doesn't count towards your streak.</p>
     <p style="margin-top:12px">Example: <b>1 2 3 4</b> → 1 + 2 + 3 + 4 = 10</p>
     <button class="btn btn-primary" id="helpClose">Got it</button>
   </div>
@@ -682,7 +701,7 @@ if (typeof document !== 'undefined') (function () {
     get hard() { return this.diff === 'hard'; },
     get m() { return modeOf(this); },
     digits: [], tokens: [], active: false, start: 0, tries: 0, tick: null,
-    sessSolved: 0, sessStreak: 0, today: sydneyDate(),
+    sessSolved: 0, sessStreak: 0, today: sydneyDate(), day: sydneyDate(),
   };
   function modeOf(r) { r = cfg(r); return {adv: r.ops === 'advanced', join: r.join === 'on'}; }
   const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -705,12 +724,12 @@ if (typeof document !== 'undefined') (function () {
   }
   function harderOptions(b) { return ALL_SETTINGS.filter(c => stricter(c, b) && solve(S.digits, modeOf(c), c.diff === 'hard')); }
   function allowedNow(c) { // during a Go harder run, any stricter setting
-    if (!(S.tab === 'daily' && S.active && S.base)) return true;
+    if (!(timed() && S.active && S.base)) return true;
     return ALL_SETTINGS.filter(x => stricter(x, S.base)).some(x => x.diff === c.diff && x.ops === c.ops && x.join === c.join);
   }
   // greys out a setting the carriage on screen can't be solved with (daily mid-run, unlimited)
   function possible(c) { return !S.digits.length || !!solve(S.digits, modeOf(c), c.diff === 'hard'); }
-  function modeLocked() { return S.tab === 'daily' && !S.active; } // daily: fixed before Start and once done; switchable mid-run
+  function modeLocked() { return timed() && !S.active; } // daily: fixed before Start and once done; switchable mid-run
   function renderOptions() {
     const locked = modeLocked();
     document.querySelectorAll('.checks input').forEach(c => {
@@ -860,7 +879,7 @@ if (typeof document !== 'undefined') (function () {
     if (!r.complete) { bad('Use all four digits.'); return; }
     if (S.hard && !r.ordered) { bad('Hard: use the digits in order.'); return; }
     if (Math.abs(r.value - 10) > EPS) {
-      S.tries++; if (S.tab === 'daily') saveProgress();
+      S.tries++; if (timed()) saveProgress();
       const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
       bad('That makes ' + v + ', not 10.'); return;
     }
@@ -908,41 +927,89 @@ if (typeof document !== 'undefined') (function () {
     clearInterval(S.tick);
     const upd = () => {
       $('timer').textContent = fmtTime(Date.now() - S.start);
-      if (S.tab === 'daily' && S.active && Date.now() - (S.lastSave || 0) > 5000) { S.lastSave = Date.now(); saveProgress(); }
+      if (timed() && S.active && Date.now() - (S.lastSave || 0) > 5000) { S.lastSave = Date.now(); saveProgress(); }
     };
     upd(); S.tick = setInterval(upd, 250);
   }
   function stopTimer() { clearInterval(S.tick); S.tick = null; }
   // The daily clock only runs while the page is open and showing
-  function pauseDaily() { if (S.tab !== 'daily' || !S.active || S.pausedAt) return; S.pausedAt = Date.now(); stopTimer(); saveProgress(); }
-  function resumeDaily() { if (!S.pausedAt) return; S.start += Date.now() - S.pausedAt; S.pausedAt = null; if (S.tab === 'daily' && S.active) startTimer(); saveProgress(); }
+  function pauseDaily() { if (!timed() || !S.active || S.pausedAt) return; S.pausedAt = Date.now(); stopTimer(); saveProgress(); }
+  function resumeDaily() { if (!S.pausedAt) return; S.start += Date.now() - S.pausedAt; S.pausedAt = null; if (timed() && S.active) startTimer(); saveProgress(); }
   document.addEventListener('visibilitychange', () => document.hidden ? pauseDaily() : resumeDaily());
   addEventListener('pagehide', pauseDaily);
   addEventListener('pageshow', resumeDaily);
 
+  const timed = () => S.tab !== 'unlimited'; // daily and archive: timed, one carriage a day
+
+  // archive: every past daily, newest first
+  const dateOf = n => new Date(Date.parse(LAUNCH + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const shortDate = d => { const t = new Date(d + 'T00:00:00Z'), f = o => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...o}).format(t); return f({weekday: 'short'}) + ' ' + t.getUTCDate() + ' ' + f({month: 'short'}); };
+  // difficulty is the same forever for a day, so keep it rather than work it out each visit (key changes if the ratings are recalibrated)
+  const DKEY = 'diffs_' + hashStr(JSON.stringify([TIER_RANKS, DIFF_RANKS])).toString(36);
+  function diffOf(d) {
+    const c = store.get(DKEY, {});
+    if (c[d] == null) { c[d] = predictedDifficulty(dailyDigits(d)); store.set(DKEY, c); }
+    return c[d];
+  }
+  function showArchive() {
+    stopTimer(); S.active = false; S.practice = false; S.base = null;
+    ['dailyStart', 'dailyResult', 'board', 'settings', 'dailyBtns', 'unlimitedLine', 'unlimitedBtns'].forEach(id => $(id).classList.add('hidden-el'));
+    const list = $('archiveList'), last = dayNumber(S.today) - 1;
+    const arch = store.get('archive', {}), daily = dailyAll(), cached = store.get(DKEY, {});
+    list.innerHTML = last < 0 ? '<p class="arch-empty">Past puzzles show up here.</p>' : '';
+    const todo = [];
+    for (let n = last; n >= 0; n--) {
+      const d = dateOf(n), rec = arch[d] || daily[d];
+      const res = !rec ? '' : rec.solved ? fmtTime(levelsOf(rec)[0].time) : 'gave up';
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'arch-row';
+      b.innerHTML = '<span class="arch-n">#' + n + '</span><span class="arch-date">' + shortDate(d) + '</span>'
+        + '<span class="arch-diff">' + (cached[d] != null ? cached[d] + '%' : '') + '</span>'
+        + '<span class="arch-res' + (rec ? rec.solved ? ' ok' : ' no' : '') + '">' + res + '</span>';
+      b.addEventListener('click', () => { S.day = d; showDaily(); scrollTo(0, 0); });
+      list.appendChild(b);
+      if (cached[d] == null) todo.push([d, b.querySelector('.arch-diff')]);
+    }
+    list.classList.remove('hidden-el');
+    // fill in uncached difficulties a few at a time so the list shows straight away
+    (function fill() {
+      if (!todo.length || list.classList.contains('hidden-el')) return;
+      for (const [d, el] of todo.splice(0, 4)) el.textContent = diffOf(d) + '%';
+      setTimeout(fill, 0);
+    })();
+  }
+
   // daily
   // daily results: {date: rec}, one per day; rec records the mode you finished in
   function dailyAll() { return store.get('daily3', {}); }
-  function dailyRecord() { return dailyAll()[S.today] || null; }
-  function saveProgress() { if (S.practice) return; store.set('progress', {date: S.today, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null}); }
+  // archive plays are kept apart from dailies (no streak); its in-progress run too
+  const RKEY = () => S.tab === 'archive' ? 'archive' : 'daily3', PKEY = () => S.tab === 'archive' ? 'archProgress' : 'progress';
+  // archive: your archive result, else the one from playing it on the day
+  function dailyRecord() { return (S.tab === 'archive' && store.get('archive', {})[S.day]) || dailyAll()[S.day] || null; }
+  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null}); }
   function showDaily() {
     S.shareLevel = null;
-    S.digits = dailyDigits(S.today);
-    const n = dayNumber(S.today);
-    const diffPct = predictedDifficulty(dailyDigits(S.today));
+    const arch = S.tab === 'archive';
+    if (!arch) S.day = S.today;
+    $('archiveList').classList.add('hidden-el');
+    $('dailyResult').querySelectorAll('#resNext, .divider, :scope > .stats').forEach(e => e.classList.toggle('hidden-el', arch)); // streak stats are dailies only
+    $('cRateLbl').textContent = arch ? 'Solved' : 'Solved today';
+    S.digits = dailyDigits(S.day);
+    const n = dayNumber(S.day);
+    const diffPct = diffOf(S.day);
     $('carriageLabel').innerHTML = 'daily carriage #' + n + ' | difficulty <b>' + diffPct + '%</b>';
     $('resDiff').innerHTML = 'Difficulty <b>' + diffPct + '%</b>';
     document.querySelector('.carriage-meta').classList.remove('hidden-el');
     $('dailyStartTitle').textContent = 'daily carriage #' + n;
-    $('dailyDiff').innerHTML = 'Difficulty <b>' + diffPct + '%</b>';
+    $('dailyDiff').innerHTML = (arch ? shortDate(S.day) + ' | ' : '') + 'Difficulty <b>' + diffPct + '%</b>';
     $('timerLabel').textContent = 'Daily';
     document.querySelector('.timer-wrap').classList.remove('hidden-el');
     $('unlimitedLine').classList.add('hidden-el');
     $('unlimitedBtns').classList.add('hidden-el');
     const rec = dailyRecord();
-    const prog = store.get('progress', null);
+    const prog = store.get(PKEY(), null);
     S.tokens = []; S.cur = 0; feedback('');
-    if (prog && prog.date === S.today) {
+    if (prog && prog.date === S.day) {
       // resume an in-progress run (refreshing doesn't reset the clock)
       setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null;
       beginDailyBoard();
@@ -987,7 +1054,7 @@ if (typeof document !== 'undefined') (function () {
   function finishDaily(solved, elapsed, answer, raw) {
     S.shareLevel = null; // a new result: show the hardest level again
     if (!solved && (S.base || S.practice)) { // gave up on a harder or replay run: keep the earlier result
-      if (S.base) store.set('progress', null);
+      if (S.base) store.set(PKEY(), null);
       S.base = null; S.practice = false; S.active = false; stopTimer();
       const prev = dailyRecord(); setCfg(prev);
       $('timer').textContent = prev.solved ? fmtTime(prev.time) : '–';
@@ -1003,7 +1070,7 @@ if (typeof document !== 'undefined') (function () {
     else if (raw) rec.raw = raw;
     // Go harder: keep every level solved today, each with the clock time it was solved at
     if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time, answer: rec.answer}]);
-    const all = dailyAll(); all[S.today] = rec; store.set('daily3', all); store.set('progress', null);
+    const all = store.get(RKEY(), {}); all[S.day] = rec; store.set(RKEY(), all); store.set(PKEY(), null);
     S.active = false; stopTimer();
     if (solved) $('timer').textContent = fmtTime(rec.time);
     $('board').classList.add('hidden-el');
@@ -1029,12 +1096,12 @@ if (typeof document !== 'undefined') (function () {
       }));
   }
   function loadCommunity(rec) {
-    const day = S.today, box = $('community');
-    if (!rec.sent && !rec.raw && rec.solved) { box.classList.add('hidden-el'); return; } // finished before stats existed
-    const req = rec.sent
+    const day = S.day, tab = S.tab, box = $('community');
+    if (tab !== 'archive' && !rec.sent && !rec.raw && rec.solved) { box.classList.add('hidden-el'); return; } // finished before stats existed
+    const req = rec.sent || tab === 'archive' // archive: the day's numbers (closed days don't take new results)
       ? fetch(API + '/stats?day=' + day + '&device=' + deviceId()).then(r => r.ok ? r.json() : null)
       : sendResult(day, rec);
-    req.then(st => { if (st && S.today === day && S.tab === 'daily') renderCommunity(st, rec); else box.classList.add('hidden-el'); })
+    req.then(st => { if (st && S.day === day && S.tab === tab) renderCommunity(st, rec); else box.classList.add('hidden-el'); })
        .catch(() => box.classList.add('hidden-el'));
   }
   function renderCommunity(st, rec) {
@@ -1077,7 +1144,8 @@ if (typeof document !== 'undefined') (function () {
     $('harderBtn').textContent = rec.solved ? 'Go harder' : 'Play anyway';
     $('harderBtn').disabled = !canHarder; // already solved on the hardest setting: show it greyed out
     $('harderBtn').title = canHarder ? '' : 'You solved it on the hardest setting';
-    $('toUnlimitedBtn').classList.toggle('hidden-el', canHarder);
+    $('toUnlimitedBtn').classList.toggle('hidden-el', canHarder || S.tab === 'archive');
+    $('toArchiveBtn').classList.toggle('hidden-el', S.tab !== 'archive');
     $('shareBox').classList.add('hidden-el');
     $('shareBtn').classList.toggle('hidden-el', !navigator.share);
     const modeTxt = label(rec);
@@ -1127,7 +1195,7 @@ if (typeof document !== 'undefined') (function () {
     const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
     return [
       (rec.solved ? '✅' : '❌') + keycaps,
-      '🔟 make10 #' + dayNumber(S.today),
+      '🔟 make10 #' + dayNumber(S.day),
       ...(rec.solved ? ['⏱️ ' + shareTime(pick.time)] : []),
       ...(rec.solved ? [ // gave up: no settings
         top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
@@ -1171,6 +1239,7 @@ if (typeof document !== 'undefined') (function () {
     catch (e) { if (!e || e.name !== 'AbortError') copyResult(); }
   });
   $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
+  $('toArchiveBtn').addEventListener('click', () => setTab('archive'));
   // same carriage, stricter setting; the clock carries on from your solved time
   $('harderBtn').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec) return;
@@ -1191,8 +1260,10 @@ if (typeof document !== 'undefined') (function () {
   // unlimited
   let unlimitedRnd = Math.random;
   function newUnlimited() {
-    const mode = S.m;
-    let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, mode, S.hard));
+    // any carriage that can be solved somehow; if your settings can't solve it, switch to the hardest that can
+    let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
+    const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
+    setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : dailyStart(d));
     S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false;
     showUnlimitedDiff();
     $('revealBtn').textContent = 'Show answer';
@@ -1201,6 +1272,7 @@ if (typeof document !== 'undefined') (function () {
   function showUnlimitedDiff() { const p = predictedDifficulty(S.digits); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
   function showUnlimited() {
     stopTimer();
+    $('archiveList').classList.add('hidden-el');
     $('timerLabel').textContent = 'Solved';
     document.querySelector('.timer-wrap').classList.add('hidden-el');
     $('timer').textContent = String(S.sessSolved);
@@ -1238,20 +1310,20 @@ if (typeof document !== 'undefined') (function () {
   }
   function win() {
     S.active = false;
-    if (window.gcEvent) gcEvent(S.tab === 'daily' ? 'Solved daily' : 'Solved unlimited');
+    if (window.gcEvent) gcEvent('Solved ' + S.tab);
     const c = document.querySelector('#expr .caret'); if (c) c.remove();
     $('exprBox').classList.add('ok');
     const elapsed = Date.now() - S.start;
-    if (S.tab === 'daily') stopTimer();
+    if (timed()) stopTimer();
     document.querySelectorAll('#digits .digit').forEach(b => { b.classList.add('win'); b.disabled = true; });
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (S.tab === 'daily' && S.practice) {
+    if (timed() && S.practice) {
       setTimeout(() => {
         S.practice = false; S.active = false;
         $('board').classList.add('hidden-el'); $('timer').textContent = '–';
         showResult(dailyRecord()); renderOptions(); toast('Solved');
       }, reduce ? 300 : 1300);
-    } else if (S.tab === 'daily') {
+    } else if (timed()) {
       const answer = exprText(), raw = rawAnswer();
       setTimeout(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
     } else {
@@ -1265,10 +1337,11 @@ if (typeof document !== 'undefined') (function () {
 
   // tabs / help / countdown
   function setTab(t) {
-    if (S.tab === 'daily' && S.active && t !== 'daily') { saveProgress(); stopTimer(); S.active = false; S.practice = false; } // the daily clock pauses until you come back
+    if (timed() && S.active) { saveProgress(); stopTimer(); S.active = false; S.practice = false; } // the clock pauses until you come back
     S.tab = t;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     if (t === 'daily') { setCfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)}); showDaily(); }
+    else if (t === 'archive') showArchive();
     else { setCfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}); showUnlimited(); }
   }
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -1285,7 +1358,7 @@ if (typeof document !== 'undefined') (function () {
   function tickCountdown() {
     const now = new Date();
     const t = sydneyDate(now);
-    if (t !== S.today) { S.today = t; if (S.tab === 'daily' && !S.active) showDaily(); }
+    if (t !== S.today) { S.today = t; if (S.tab === 'daily' && !S.active) showDaily(); if (S.tab === 'archive' && !$('archiveList').classList.contains('hidden-el')) showArchive(); }
     // ms until next Sydney midnight
     const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(now);
     const g = k => Number(parts.find(p => p.type === k).value);
@@ -1295,7 +1368,8 @@ if (typeof document !== 'undefined') (function () {
   }
   setInterval(tickCountdown, 1000); tickCountdown();
 
-  if (new URLSearchParams(location.search).get('mode') === 'unlimited') setTab('unlimited'); else showDaily();
+  const qMode = new URLSearchParams(location.search).get('mode');
+  if (qMode === 'unlimited' || qMode === 'archive') setTab(qMode); else showDaily();
   if (!store.get('seenHelp', false)) openHelp();
 })();
 </script>
