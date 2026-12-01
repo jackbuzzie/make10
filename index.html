@@ -1113,9 +1113,11 @@ if (typeof document !== 'undefined') (function () {
       (rec.solved ? '✅' : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.today),
       ...(rec.solved ? ['⏱️ ' + shareTime(pick.time)] : []),
-      top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
-      top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
-      ...(top.join === 'on' ? ['🔗 Join'] : []),
+      ...(rec.solved ? [ // gave up: no settings
+        top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
+        top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
+        ...(top.join === 'on' ? ['🔗 Join'] : []),
+      ] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }
