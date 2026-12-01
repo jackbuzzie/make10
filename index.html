@@ -884,15 +884,22 @@ if (typeof document !== 'undefined') (function () {
     else { S.tokens.splice(k, 1); S.cur = k; } // the next digit tapped fills this gap
     feedback(''); renderExpr();
   }
-  // hint: greys out the operators that no answer on this setting uses (greyed out itself if that's none)
+  // hint: greys out operators you don't need (see hintOff); greyed out itself only if there's nothing to hide
   const hintCache = {};
   function hintOff() {
     if (!S.digits.length) return [];
     const key = S.digits.join('') + label(S);
     if (!hintCache[key]) {
-      const used = new Set(), ch = {'+': '+', '-': '-', '*': '*', '/': '/', '(': '(', '^': '^', '√': 'r', '!': '!'};
-      allAnswers(S.digits, S.m, S.hard, 999).forEach(a => { for (const c of a) if (ch[c]) used.add(ch[c]); });
-      hintCache[key] = ['+', '-', '*', '/', '(', ...(S.m.adv ? ['^', 'r', '!'] : [])].filter(k => !used.has(k));
+      const ch = {'+': '+', '-': '-', '*': '*', '/': '/', '(': '(', '^': '^', '√': 'r', '!': '!'};
+      const opsIn = list => { const u = new Set(); list.forEach(a => { for (const c of a) if (ch[c]) u.add(ch[c]); }); return u; };
+      const avail = ['+', '-', '*', '/', '(', ...(S.m.adv ? ['^', 'r', '!'] : [])];
+      // 1. drop what no answer needs (on Advanced, if it can be done without ^ √ !, those go too)
+      const simple = S.m.adv ? allAnswers(S.digits, {adv: false, join: S.m.join}, S.hard, 999) : [];
+      const answers = simple.length ? simple : allAnswers(S.digits, S.m, S.hard, 999);
+      let off = avail.filter(k => !opsIn(answers).has(k));
+      // 2. nothing to drop: keep only what the simplest answer uses
+      if (!off.length && answers.length) off = avail.filter(k => !opsIn([answers[0]]).has(k));
+      hintCache[key] = off;
     }
     return hintCache[key];
   }
