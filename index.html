@@ -63,18 +63,19 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .tab.active{color:var(--text);border-bottom-color:var(--accent);}
 .timer{font-weight:700;color:var(--text);}
 /* settings */
-.settings-panel{display:flex;flex-direction:column;gap:8px;align-items:center;}
-.set-row{display:grid;grid-template-columns:74px auto;align-items:center;gap:8px;}
-.set-label{font-size:.8rem;font-weight:600;color:var(--muted);text-align:right;}
+.settings-panel{display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;align-items:center;justify-content:center;}
+.set-row{display:block;}
+.set-label{display:none;}
 .divider{height:1px;background:var(--line);margin:22px 0 18px;}
 /* settings */
-.checks{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;}
-.check{display:flex;align-items:center;gap:7px;padding:7px 12px 7px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.82rem;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;transition:border-color .2s,color .2s;}
+.checks{display:flex;gap:4px;justify-content:center;flex-wrap:nowrap;}
+.check{display:flex;align-items:center;gap:5px;white-space:nowrap;padding:6px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.78rem;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;transition:border-color .2s,color .2s;}
 .check input{position:absolute;opacity:0;pointer-events:none;}
-.check .box{width:15px;height:15px;border-radius:5px;border:1.5px solid var(--faint);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
+.check .box{display:none !important;width:15px;height:15px;border-radius:5px;border:1.5px solid var(--faint);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
 .check input:checked + .box{background:var(--text);border-color:var(--text);}
 .check input:checked + .box::after{content:'';width:4px;height:7px;border:solid var(--on-text);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-.5px,-1px);}
-.check:has(input:checked){color:var(--text);border-color:var(--muted);}
+.check:has(input:checked){color:var(--on-text);background:var(--text);border-color:var(--text);}
+@media(max-width:350px){.settings-panel{gap:5px}.checks{gap:3px}.check{padding:5px 8px;font-size:.72rem}}
 .check:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px;}
 .checks.locked .check,.check.off{opacity:.5;cursor:not-allowed;}
 .mode-note{font-size:.8rem;color:var(--muted);line-height:1.5;}
@@ -150,6 +151,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .start-card .digits{width:100%;}
 .diff-pill{font-size:.85rem;font-weight:600;color:var(--muted);margin-top:-8px;}
 .diff-pill b{color:var(--text);}
+.res-diff{margin:2px 0 6px;}
+#carriageLabel b{color:var(--text);font-weight:600;}
 .start-card .btn{width:100%;flex:none;}
 .result-title{font-size:1.4rem;font-weight:800;letter-spacing:-.02em;margin-bottom:6px;}
 .result-sub{font-size:.92rem;color:var(--muted);line-height:1.55;}
@@ -219,7 +222,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       </div></div>
       <div class="set-row"><div class="set-label">Joining</div>
       <div class="checks" id="joinGroup" role="group" aria-label="Joining">
-        <label class="check"><input type="checkbox" data-group="join" data-toggle value="on"><span class="box"></span>Join digits</label>
+        <label class="check"><input type="checkbox" data-group="join" data-toggle value="on"><span class="box"></span>Join</label>
       </div></div>
     </div>
   </div>
@@ -235,6 +238,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
   <!-- Daily: result -->
   <div class="card hidden-el" id="dailyResult">
     <div class="result-title" id="resTitle"></div>
+    <div class="diff-pill res-diff" id="resDiff"></div>
     <div class="result-sub" id="resSub"></div>
     <div class="solution hidden-el" id="resSolution"></div>
     <div class="share-preview hidden-el" id="sharePreview"></div>
@@ -320,7 +324,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     </ul>
     <h3>Joining</h3>
     <ul>
-      <li><b>Join digits:</b> put digits side by side (1 and 2 make 12)</li>
+      <li><b>Join:</b> put digits side by side (1 and 2 make 12)</li>
     </ul>
     <h3>Daily</h3>
     <p>Resets at midnight, Sydney time.</p>
@@ -463,7 +467,7 @@ function evaluate(tokens, digits, mode, hard) {
     if (tk.t === 'd') {
       const last = items[items.length - 1];
       if (last && last.t === 'n') {
-        if (!mode.join) throw new Error('Put an operator between digits, or turn on Join digits');
+        if (!mode.join) throw new Error('Put an operator between digits, or turn on Join');
         if (last.s === '0') throw new Error('Numbers can\'t start with 0');
         last.s += tk.v; last.v = Number(last.s); continue;
       }
@@ -761,7 +765,7 @@ if (typeof document !== 'undefined') (function () {
     }
     clampCur();
     const last = S.tokens[S.cur - 1], after = S.tokens[S.cur];
-    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join) { feedback('Turn on Join digits to join them.', 'info'); return; }
+    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join) { feedback('Turn on Join to join them.', 'info'); return; }
     const tok = {t: 'd', i, v: S.digits[i]};
     insertTok(tok);
     feedback(''); renderExpr();
@@ -867,10 +871,12 @@ if (typeof document !== 'undefined') (function () {
   function showDaily() {
     S.digits = dailyDigits(S.today);
     const n = dayNumber(S.today);
-    $('carriageLabel').textContent = 'daily carriage #' + n;
+    const diffPct = predictedDifficulty(dailyDigits(S.today));
+    $('carriageLabel').innerHTML = 'daily carriage #' + n + ' | difficulty <b>' + diffPct + '%</b>';
+    $('resDiff').innerHTML = 'Difficulty <b>' + diffPct + '%</b>';
     document.querySelector('.carriage-meta').classList.remove('hidden-el');
     $('dailyStartTitle').textContent = 'daily carriage #' + n;
-    $('dailyDiff').innerHTML = 'Difficulty <b>' + predictedDifficulty(dailyDigits(S.today)) + '%</b>';
+    $('dailyDiff').innerHTML = 'Difficulty <b>' + diffPct + '%</b>';
     $('timerLabel').textContent = 'Daily';
     document.querySelector('.timer-wrap').classList.remove('hidden-el');
     $('unlimitedLine').classList.add('hidden-el');
@@ -965,7 +971,10 @@ if (typeof document !== 'undefined') (function () {
       $('resTitle').textContent = 'gave up';
       $('resSub').innerHTML = 'Carriage <b>' + S.digits.join(' ') + '</b> | ' + modeTxt;
       $('resSolution').classList.remove('hidden-el');
-      $('resSolution').innerHTML = richExpr(prettyExpr(solve(S.digits, modeOf(rec), rec.diff === 'hard') || '') + ' = 10');
+      // an answer on their settings, or else on the nearest looser one that has one
+      const tries = [cfg(rec), {...cfg(rec), ops: 'advanced'}, {...cfg(rec), diff: 'easy'}, {diff: 'easy', ops: 'advanced', join: 'off'}, {diff: 'easy', ops: 'advanced', join: 'on'}];
+      let ans = null; for (const t of tries) { ans = solve(S.digits, modeOf(t), t.diff === 'hard'); if (ans) break; }
+      $('resSolution').innerHTML = richExpr(prettyExpr(ans || '') + ' = 10');
     }
     $('sharePreview').textContent = shareText(); $('sharePreview').classList.remove('hidden-el');
   }
