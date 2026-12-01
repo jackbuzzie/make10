@@ -1114,7 +1114,10 @@ if (typeof document !== 'undefined') (function () {
     if (window.gcEvent) gcEvent('Home screen');
     if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('a2hs').classList.add('hidden-el'); installEvt = null; return; }
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    $('a2hsHow').textContent = ios ? 'Tap Share, then Add to Home Screen' : 'Open your browser menu, then Add to Home screen';
+    // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
+    const inApp = /FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(navigator.userAgent);
+    $('a2hsHow').textContent = inApp ? 'Open this page in ' + (ios ? 'Safari' : 'your browser') + ' first, then Add to Home Screen'
+      : ios ? 'Tap Share, then Add to Home Screen' : 'Open your browser menu, then Add to Home screen';
     $('a2hsHow').classList.remove('hidden-el');
   });
   $('a2hsX').addEventListener('click', () => { store.set('a2hsHideUntil', Date.now() + 7 * 864e5); $('a2hs').classList.add('hidden-el'); });
