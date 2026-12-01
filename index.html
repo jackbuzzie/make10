@@ -638,15 +638,26 @@ if (typeof document !== 'undefined') (function () {
     if (!modeLocked() && allowedNow({diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: v})) { S[c.dataset.group] = v; store.set(c.dataset.group, v); }
     onOptionsChanged(); // re-ticks exactly one box per group
   }));
+  // does what's typed so far still follow the (new) settings?
+  function fitsSettings(tokens) {
+    const ds = tokens.filter(t => t.t === 'd');
+    if (S.hard && ds.some((t, k) => t.i !== k)) return false; // digits out of order
+    if (!S.m.adv && tokens.some(t => t.v === '^' || t.v === 'r' || t.v === '!')) return false;
+    if (!S.m.join && tokens.some((t, k) => t.t === 'd' && tokens[k + 1] && tokens[k + 1].t === 'd')) return false;
+    return true;
+  }
   function onOptionsChanged() {
     renderOptions();
-    if (S.tab === 'unlimited') { // keep the same carriage; just clear the expression
+    const keep = fitsSettings(S.tokens); // keep the sum unless it breaks the new settings
+    if (S.tab === 'unlimited') { // keep the same carriage
       if (S.revealed) return;
       // same carriage, and no hint about whether it works with the new settings
-      S.tokens = []; S.cur = 0; S.active = true; feedback(''); renderExpr();
+      if (!keep) { S.tokens = []; S.cur = 0; }
+      S.active = true; feedback(''); renderExpr();
     }
-    else if (S.active) { // switch mode mid-run: same clock, fresh expression
-      S.tokens = []; S.cur = 0; saveProgress(); renderExpr();
+    else if (S.active) { // switch mode mid-run: same clock
+      if (!keep) { S.tokens = []; S.cur = 0; }
+      saveProgress(); renderExpr();
       feedback('');
     } else showDaily();
   }
