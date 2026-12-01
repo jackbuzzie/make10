@@ -641,7 +641,7 @@ function randomDigits(rnd) { return Array.from({length: 4}, () => Math.floor(rnd
 // daily carriage: any number solvable in at least one mode
 const LOOSEST = {adv: true, join: true};
 // hand-picked carriages for particular days (everything else is generated)
-const PINNED = {'2026-12-02': [5, 3, 9, 6], '2026-12-03': [2, 6, 4, 3], '2026-12-04': [2, 6, 7, 8]};
+const PINNED = {'2026-12-02': [3, 5, 2, 7], '2026-12-03': [2, 6, 4, 3], '2026-12-04': [2, 6, 7, 8]};
 function dailyDigits(dateStr) {
   if (PINNED[dateStr]) return PINNED[dateStr].slice();
   const rnd = mulberry32(hashStr('make10:' + dateStr));
@@ -1083,8 +1083,12 @@ if (typeof document !== 'undefined') (function () {
   // archive plays are kept apart from dailies (no streak); its in-progress run too
   const RKEY = () => S.tab === 'archive' ? 'archive' : 'daily3', PKEY = () => S.tab === 'archive' ? 'archProgress' : 'progress';
   // archive: your archive result, else the one from playing it on the day
-  function dailyRecord() { return (S.tab === 'archive' && store.get('archive', {})[S.day]) || dailyAll()[S.day] || null; }
-  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null, hint: !!S.hint}); }
+  function dailyRecord() {
+    const r = (S.tab === 'archive' && store.get('archive', {})[S.day]) || dailyAll()[S.day] || null;
+    // a day's carriage was swapped after you played it: start fresh
+    return r && r.digits && S.digits.length && r.digits !== S.digits.join('') ? null : r;
+  }
+  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null, hint: !!S.hint, digits: S.digits.join('')}); }
   function showDaily() {
     S.shareLevel = null;
     const arch = S.tab === 'archive';
@@ -1107,7 +1111,7 @@ if (typeof document !== 'undefined') (function () {
     const rec = dailyRecord();
     const prog = store.get(PKEY(), null);
     S.tokens = []; S.cur = 0; feedback('');
-    if (prog && prog.date === S.day) {
+    if (prog && prog.date === S.day && (!prog.digits || prog.digits === S.digits.join(''))) {
       // resume an in-progress run (refreshing doesn't reset the clock)
       setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null; S.hint = !!prog.hint;
       beginDailyBoard();
