@@ -235,8 +235,11 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="solution hidden-el" id="resSolution"></div>
     <div class="share-preview hidden-el" id="sharePreview"></div>
     <textarea class="share-box hidden-el" id="shareBox" readonly rows="3"></textarea>
-    <div class="row" style="margin-top:18px">
-      <button class="btn btn-primary" id="shareBtn">Share result</button>
+    <div class="row" style="margin-top:14px">
+      <button class="btn btn-primary" id="copyBtn">Copy</button>
+      <button class="btn btn-primary hidden-el" id="shareBtn">Share</button>
+    </div>
+    <div class="row" style="margin-top:10px">
       <button class="btn btn-secondary" id="harderBtn">Go harder</button>
       <button class="btn btn-secondary" id="toUnlimitedBtn">Play unlimited</button>
     </div>
@@ -896,7 +899,8 @@ if (typeof document !== 'undefined') (function () {
     $('harderBtn').textContent = rec.solved ? 'Go harder' : 'Play anyway';
     $('harderBtn').classList.toggle('hidden-el', !canHarder);
     $('toUnlimitedBtn').classList.toggle('hidden-el', canHarder);
-    $('sharePreview').classList.add('hidden-el'); $('shareBox').classList.add('hidden-el');
+    $('shareBox').classList.add('hidden-el');
+    $('shareBtn').classList.toggle('hidden-el', !navigator.share);
     const modeTxt = label(rec);
     if (rec.solved) {
       $('resTitle').textContent = 'you made10';
@@ -912,6 +916,7 @@ if (typeof document !== 'undefined') (function () {
       $('resSolution').classList.remove('hidden-el');
       $('resSolution').innerHTML = richExpr(prettyExpr(solve(S.digits, modeOf(rec), rec.diff === 'hard') || '') + ' = 10');
     }
+    $('sharePreview').textContent = shareText(); $('sharePreview').classList.remove('hidden-el');
   }
   function streaks(all) {
     const dates = Object.keys(all).filter(d => all[d].solved).sort();
@@ -946,18 +951,18 @@ if (typeof document !== 'undefined') (function () {
     } catch (e) {}
     return false;
   }
-  $('shareBtn').addEventListener('click', async () => {
+  async function copyResult() {
     const text = shareText(); if (!text) return;
-    // phones get the share sheet; computers just copy
-    const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
-    if (touch && navigator.share) {
-      try { await navigator.share({text}); return; }
-      catch (e) { if (e && e.name === 'AbortError') return; }
-    }
     const ok = await copyText(text);
     $('shareBox').classList.add('hidden-el');
-    if (ok) { $('sharePreview').textContent = text; $('sharePreview').classList.remove('hidden-el'); toast('Copied'); }
-    else showShareBox(text); // couldn't copy: show a selectable box instead
+    if (ok) toast('Copied'); else showShareBox(text); // couldn't copy: show a selectable box instead
+  }
+  $('copyBtn').addEventListener('click', copyResult);
+  // opens the phone's share menu (also on computers whose browser has one)
+  $('shareBtn').addEventListener('click', async () => {
+    const text = shareText(); if (!text) return;
+    try { await navigator.share({text}); }
+    catch (e) { if (!e || e.name !== 'AbortError') copyResult(); }
   });
   $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
   // same carriage, stricter setting; the clock carries on from your solved time
