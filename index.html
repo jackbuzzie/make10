@@ -615,9 +615,9 @@ if (typeof document !== 'undefined') (function () {
     return DR[c.diff] >= DR[b.diff] && OR[c.ops] >= OR[b.ops] && JR[c.join] >= JR[b.join] && rank(c) > rank(b);
   }
   function harderOptions(b) { return ALL_SETTINGS.filter(c => stricter(c, b) && solve(S.digits, modeOf(c), c.diff === 'hard')); }
-  function allowedNow(c) { // during a Go harder run, only stricter solvable settings
+  function allowedNow(c) { // during a Go harder run, any stricter setting (no hint about which ones work)
     if (!(S.tab === 'daily' && S.active && S.base)) return true;
-    return harderOptions(S.base).some(x => x.diff === c.diff && x.ops === c.ops && x.join === c.join);
+    return ALL_SETTINGS.filter(x => stricter(x, S.base)).some(x => x.diff === c.diff && x.ops === c.ops && x.join === c.join);
   }
   function modeLocked() { return S.tab === 'daily' && !S.active; } // daily: fixed before Start and once done; switchable mid-run
   function renderOptions() {
