@@ -641,7 +641,7 @@ function randomDigits(rnd) { return Array.from({length: 4}, () => Math.floor(rnd
 // daily carriage: any number solvable in at least one mode
 const LOOSEST = {adv: true, join: true};
 // hand-picked carriages for particular days (everything else is generated)
-const PINNED = {'2026-12-02': [3, 5, 2, 7], '2026-12-03': [2, 6, 4, 3], '2026-12-04': [2, 6, 7, 8]};
+const PINNED = {'2026-12-02': [3, 2, 9, 5], '2026-12-03': [4, 6, 3, 4], '2026-12-04': [6, 7, 5, 3]};
 function dailyDigits(dateStr) {
   if (PINNED[dateStr]) return PINNED[dateStr].slice();
   const rnd = mulberry32(hashStr('make10:' + dateStr));
