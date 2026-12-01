@@ -239,6 +239,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 #a2hsBtn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
 .a2hs-x{margin-left:6px;opacity:.6;}
 .a2hs-how{margin-top:4px;line-height:1.5;}
+.hint-btn.used{opacity:.45;}
 </style>
 </head>
 <body>
@@ -906,11 +907,12 @@ if (typeof document !== 'undefined') (function () {
   function hinted(k) { return S.hint && hintOff().includes(k === ')' ? '(' : k); }
   function renderHint() {
     const off = hintOff();
-    document.querySelectorAll('.hint-btn').forEach(b => { b.disabled = !S.active || S.hint || !off.length; });
+    document.querySelectorAll('.hint-btn').forEach(b => { b.disabled = !S.active || !off.length; b.classList.toggle('used', !!S.hint); });
     document.querySelectorAll('#keys .key').forEach(b => { if (!b.classList.contains('fn')) b.disabled = hinted(b.dataset.k); });
   }
   document.querySelectorAll('.hint-btn').forEach(b => b.addEventListener('click', () => {
     if (!S.active || !hintOff().length) return;
+    if (S.hint) return toast('Hint already used');
     S.hint = true; if (window.gcEvent) gcEvent('Hint ' + S.tab);
     if (timed()) saveProgress();
     renderHint();
@@ -1237,7 +1239,7 @@ if (typeof document !== 'undefined') (function () {
   function showGaveUpAnswer() {
     const a = S.gaveUpAnswers || [], n = a.length, el = $('resSolution');
     el.classList.toggle('more', n > 1);
-    el.innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (S.gaveUpIdx + 1) + ' of ' + n + ' | tap for another</div>' : '') + richExpr(prettyExpr(a[S.gaveUpIdx] || '') + ' = 10');
+    el.innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (S.gaveUpIdx + 1) + ' of ' + n + ' | ' + TAP.toLowerCase() + ' for another</div>' : '') + richExpr(prettyExpr(a[S.gaveUpIdx] || '') + ' = 10');
   }
   $('resSolution').addEventListener('click', () => {
     const rec = dailyRecord(); const n = (S.gaveUpAnswers || []).length;
@@ -1249,9 +1251,9 @@ if (typeof document !== 'undefined') (function () {
     renderA2hs();
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
     const canHarder = !rec.solved || harderOptions(rec).length > 0;
-    $('harderBtn').textContent = rec.solved ? 'Go harder' : 'Play anyway';
-    $('harderBtn').disabled = !canHarder; // already solved on the hardest setting: show it greyed out
-    $('harderBtn').title = canHarder ? '' : 'You solved it on the hardest setting';
+    // solved on the hardest setting: Play again instead, to hunt for a rarer answer (doesn't change your result)
+    $('harderBtn').textContent = !rec.solved ? 'Play anyway' : canHarder ? 'Go harder' : 'Play again';
+    $('harderBtn').disabled = false; $('harderBtn').title = '';
     $('toUnlimitedBtn').classList.toggle('hidden-el', canHarder || S.tab === 'archive');
     $('toArchiveBtn').classList.toggle('hidden-el', S.tab !== 'archive');
     $('shareBox').classList.add('hidden-el');
@@ -1351,12 +1353,13 @@ if (typeof document !== 'undefined') (function () {
   // same carriage, stricter setting; the clock carries on from your solved time
   $('harderBtn').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec) return;
-    if (!rec.solved) { // replay after giving up; the result stays "gave up"
+    if (!rec.solved || !harderOptions(rec).length) { // replay (after giving up, or Play again); the result stays as it is
+      if (rec.solved) setCfg(rec);
       S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0; S.hint = false;
       S.tokens = []; S.cur = 0; feedback(''); beginDailyBoard();
       return;
     }
-    const opts = harderOptions(rec); if (!opts.length) return;
+    const opts = harderOptions(rec);
     const next = opts.sort((a, b) => rank(a) - rank(b))[0];
     S.base = cfg(rec);
     setCfg(next); saveCfg();
@@ -1430,10 +1433,17 @@ if (typeof document !== 'undefined') (function () {
     document.querySelectorAll('#digits .digit').forEach(b => { b.classList.add('win'); b.disabled = true; });
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (timed() && S.practice) {
+      const raw = rawAnswer(), day = S.day;
       setTimeout(() => {
         S.practice = false; S.active = false;
         $('board').classList.add('hidden-el'); $('timer').textContent = '–';
-        showResult(dailyRecord()); renderOptions(); toast('Solved');
+        const rec = dailyRecord(); showResult(rec); renderOptions();
+        if (!rec || !rec.solved) { toast('Solved'); return; }
+        // Play again: how many players found this answer (looked up, not saved)
+        fetch(API + '/answer?day=' + day + '&answer=' + encodeURIComponent(raw)).then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
+          if (!a || a.solvers < MIN_PLAYERS) return toast('Solved');
+          toast(a.found ? a.share + '% of players found this answer' : 'Nobody else has found this answer');
+        });
       }, reduce ? 300 : 1300);
     } else if (timed()) {
       const answer = exprText(), raw = rawAnswer();

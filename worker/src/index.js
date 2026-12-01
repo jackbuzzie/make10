@@ -1,6 +1,7 @@
 // make10 stats API (Cloudflare Worker + D1)
 //   POST /result  {day, device, solved, time, answer, diff, ops, join}  -> stats
 //   GET  /stats?day=YYYY-MM-DD&device=ID                               -> stats
+//   GET  /answer?day=YYYY-MM-DD&answer=RAW                            -> how many found it
 import {EPS, dailyDigits, evaluate} from './game.js';
 import {tokensFrom, canonical} from './canon.js';
 
@@ -104,6 +105,19 @@ async function submit(req, env) {
   return json(req, await stats(env.DB, day, device));
 }
 
+// Play again: how many of the day's solvers found this answer (looked up only, nothing saved)
+//   GET /answer?day=YYYY-MM-DD&answer=0+1*2+3  -> {solvers, found, share}
+async function answerShare(req, env, url) {
+  const day = url.searchParams.get('day') || '', answer = url.searchParams.get('answer') || '';
+  if (!DAY_RE.test(day)) return json(req, {error: 'bad request'}, 400);
+  const tokens = tokensFrom(answer, dailyDigits(day));
+  const canon = tokens && canonical(tokens);
+  if (!canon) return json(req, {error: 'bad answer'}, 400);
+  const t = await dayTotals(env.DB, day);
+  const solvers = t.times.length, found = t.answers[canon] || 0;
+  return json(req, {solvers, found, share: solvers ? Math.round(100 * found / solvers) : null});
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -115,6 +129,7 @@ export default {
         if (!DAY_RE.test(day) || !DEVICE_RE.test(device)) return json(req, {error: 'bad request'}, 400);
         return json(req, await stats(env.DB, day, device));
       }
+      if (req.method === 'GET' && url.pathname === '/answer') return await answerShare(req, env, url);
       return json(req, {error: 'not found'}, 404);
     } catch (e) {
       return json(req, {error: 'server error'}, 500);
