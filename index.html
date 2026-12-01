@@ -602,7 +602,7 @@ function dailyDigits(dateStr) {
   const pinned = new Set(Object.values(PINNED).map(d => d.join('')));
   for (;;) { const d = randomDigits(rnd); if (solve(d, LOOSEST, false) && !pinned.has(d.join(''))) return d; }
 }
-// predicted difficulty, 1-99, on a given setting: how this carriage ranks against every carriage that can be
+// difficulty within one setting, 1-99: how this carriage ranks against every carriage that can be
 // solved on that setting. Harder = fewer answers (and, on Hard, fewer in any order too), and needing ÷, ×,
 // brackets or advanced operators, and no obvious answer. DIFF_RANKS holds the score at each 1% step for each
 // setting, worked out from all carriages (a 1,500 sample on Advanced), so the number means "harder than about X%".
@@ -623,10 +623,28 @@ function difficultyScore(ds, c) {
   const work = n('/') + (best.includes('(') ? 0.5 : 0) + 0.3 * n('*') + 0.4 * (n('^') + n('√') + n('!'));
   return -Math.log(1 + ans.length) - 0.5 * Math.log(1 + any) + 0.35 * work - (trivialOut(ds, ans) ? 1.5 : 0);
 }
-function predictedDifficulty(ds, c) {
+function settingDifficulty(ds, c) {
   const sc = difficultyScore(ds, c); if (sc == null) return null;
   const s = +sc.toFixed(4), R = DIFF_RANKS[[c.diff, c.ops, c.join].join()];
   const below = R.filter(x => x < s).length, upTo = R.filter(x => x <= s).length;
+  return Math.max(1, Math.min(99, Math.round((below + upTo) / 2)));
+}
+// predicted difficulty, 1-99, the same whatever settings you play on. A carriage that needs more tricks is
+// always harder: rearranging the digits costs 1, joining 1, advanced operators 1.5. Its score is the fewest
+// tricks it needs plus how hard it is on that cheapest setting; TIER_RANKS holds that score at each 1% step
+// across all 9,975 carriages that can be a daily.
+const SETTING_COSTS = ['hard', 'easy'].flatMap(diff => ['simple', 'advanced'].flatMap(ops => ['off', 'on'].map(join =>
+  ({diff, ops, join, cost: (diff === 'easy' ? 1 : 0) + (join === 'on' ? 1 : 0) + (ops === 'advanced' ? 1.5 : 0)})))).sort((a, b) => a.cost - b.cost);
+const TIER_RANKS = [0.02, 0.03, 0.05, 0.07, 0.08, 0.11, 0.13, 0.13, 0.16, 0.17, 0.18, 0.19, 0.23, 0.23, 0.23, 0.27, 0.29, 0.29, 0.32, 0.34, 0.35, 0.37, 0.39, 0.41, 0.42, 0.44, 0.45, 0.47, 0.49, 0.51, 0.52, 0.54, 0.56, 0.57, 0.59, 0.61, 0.62, 0.64, 0.66, 0.68, 0.69, 0.72, 0.73, 0.74, 0.76, 0.78, 0.79, 0.81, 0.83, 0.85, 0.87, 0.88, 0.9, 0.92, 0.93, 0.95, 0.96, 0.98, 1.01, 1.13, 1.21, 1.21, 1.29, 1.34, 1.38, 1.43, 1.5, 1.58, 1.63, 1.67, 1.69, 1.72, 1.75, 1.77, 1.77, 1.8, 1.82, 1.85, 1.87, 1.88, 1.91, 1.92, 1.94, 1.95, 1.97, 1.98, 1.98, 2.01, 2.08, 2.13, 2.2, 2.26, 2.31, 2.36, 2.41, 2.43, 2.46, 2.48, 2.68];
+function predictedDifficulty(ds) {
+  let best = null;
+  for (const c of SETTING_COSTS) {
+    if (best != null && c.cost > Math.floor(best)) break;
+    const p = settingDifficulty(ds, c); if (p == null) continue;
+    const t = c.cost + p / 100; if (best == null || t < best) best = t;
+  }
+  if (best == null) return null;
+  const s = +best.toFixed(4), below = TIER_RANKS.filter(x => x < s).length, upTo = TIER_RANKS.filter(x => x <= s).length;
   return Math.max(1, Math.min(99, Math.round((below + upTo) / 2)));
 }
 function fmtTime(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -725,7 +743,6 @@ if (typeof document !== 'undefined') (function () {
     renderOptions();
     const keep = fitsSettings(S.tokens); // keep the sum unless it breaks the new settings
     if (S.tab === 'unlimited') { // keep the same carriage
-      showUnlimitedDiff();
       if (S.revealed) return;
       // same carriage (settings it can't be solved with are greyed out)
       if (!keep) { S.tokens = []; S.cur = 0; }
@@ -912,7 +929,7 @@ if (typeof document !== 'undefined') (function () {
     S.shareLevel = null;
     S.digits = dailyDigits(S.today);
     const n = dayNumber(S.today);
-    const dd = dailyDigits(S.today), diffPct = predictedDifficulty(dd, dailyStart(dd)); // rated on the setting it starts on
+    const diffPct = predictedDifficulty(dailyDigits(S.today));
     $('carriageLabel').innerHTML = 'daily carriage #' + n + ' | difficulty <b>' + diffPct + '%</b>';
     $('resDiff').innerHTML = 'Difficulty <b>' + diffPct + '%</b>';
     document.querySelector('.carriage-meta').classList.remove('hidden-el');
@@ -1181,8 +1198,7 @@ if (typeof document !== 'undefined') (function () {
     $('revealBtn').textContent = 'Show answer';
     feedback(''); renderOptions(); renderExpr();
   }
-  // unlimited: rated on the settings being played, so it changes with them
-  function showUnlimitedDiff() { const p = predictedDifficulty(S.digits, cfg(S)); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
+  function showUnlimitedDiff() { const p = predictedDifficulty(S.digits); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
   function showUnlimited() {
     stopTimer();
     $('timerLabel').textContent = 'Solved';
