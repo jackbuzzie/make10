@@ -926,7 +926,7 @@ if (typeof document !== 'undefined') (function () {
       S.active = false; stopTimer(); $('timer').textContent = '0:00';
       setCfg(DAILY_START);
       $('dailyStart').classList.remove('hidden-el');
-      $('dailyResult').classList.add('hidden-el');
+      $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
       $('board').classList.add('hidden-el');
     }
     renderOptions(); renderStats();
@@ -934,7 +934,7 @@ if (typeof document !== 'undefined') (function () {
   function beginDailyBoard() {
     S.active = true;
     $('dailyStart').classList.add('hidden-el');
-    $('dailyResult').classList.add('hidden-el');
+    $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
     $('board').classList.remove('hidden-el');
     $('dailyBtns').classList.remove('hidden-el');
     startTimer(); renderOptions(); renderExpr();
@@ -1030,6 +1030,7 @@ if (typeof document !== 'undefined') (function () {
   function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel != null ? S.shareLevel : lv.length - 1, lv.length - 1)]; }
   function showResult(rec) {
     const box = $('dailyResult'); box.classList.remove('hidden-el');
+    $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
     const canHarder = !rec.solved || harderOptions(rec).length > 0;
     $('harderBtn').textContent = rec.solved ? 'Go harder' : 'Play anyway';
     $('harderBtn').disabled = !canHarder; // already solved on the hardest setting: show it greyed out
@@ -1160,7 +1161,7 @@ if (typeof document !== 'undefined') (function () {
     $('carriageLabel').textContent = '';
     document.querySelector('.carriage-meta').classList.add('hidden-el');
     $('dailyStart').classList.add('hidden-el');
-    $('dailyResult').classList.add('hidden-el');
+    $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
     $('dailyBtns').classList.add('hidden-el');
     $('board').classList.remove('hidden-el');
     $('unlimitedLine').classList.remove('hidden-el');
