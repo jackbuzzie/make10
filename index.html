@@ -587,8 +587,9 @@ if (typeof document !== 'undefined') (function () {
     if (ops !== 'simple') ops = 'advanced';
     return {diff, ops, join};
   }
+  const DAILY_START = {diff: 'hard', ops: 'simple', join: 'off'}; // every daily starts here; ease off once the clock is running
   const S = {
-    tab: 'daily', ...cfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}),
+    tab: 'daily', ...cfg({diff: store.get('diff', 'hard'), ops: store.get('ops', 'simple'), join: store.get('join', 'off')}),
     get hard() { return this.diff === 'hard'; },
     get m() { return modeOf(this); },
     digits: [], tokens: [], active: false, start: 0, tries: 0, tick: null,
@@ -618,7 +619,7 @@ if (typeof document !== 'undefined') (function () {
     if (!(S.tab === 'daily' && S.active && S.base)) return true;
     return harderOptions(S.base).some(x => x.diff === c.diff && x.ops === c.ops && x.join === c.join);
   }
-  function modeLocked() { return S.tab === 'daily' && !S.active && !!dailyRecord(); } // switchable mid-run; fixed once today's daily is done
+  function modeLocked() { return S.tab === 'daily' && !S.active; } // daily: fixed before Start and once done; switchable mid-run
   function renderOptions() {
     const locked = modeLocked();
     document.querySelectorAll('.checks input').forEach(c => {
@@ -672,7 +673,9 @@ if (typeof document !== 'undefined') (function () {
   function renderExpr() {
     clampCur();
     const e = $('expr');
-    if (!S.tokens.length) e.innerHTML = S.active ? '<span class="ph">Tap the numbers and symbols to make 10</span>' : '';
+    if (!S.tokens.length) e.innerHTML = !S.active ? ''
+      : S.tab === 'daily' && !solve(S.digits, S.m, S.hard) ? '<span class="ph">Not possible on these settings. Ease off one above.</span>'
+      : '<span class="ph">Tap the numbers and symbols to make 10</span>';
     else {
       let out = '';
       S.tokens.forEach((t, k) => {
@@ -843,6 +846,7 @@ if (typeof document !== 'undefined') (function () {
       showResult(rec);
     } else {
       S.active = false; stopTimer(); $('timer').textContent = '0:00';
+      setCfg(DAILY_START);
       $('dailyStart').classList.remove('hidden-el');
       $('dailyResult').classList.add('hidden-el');
       $('board').classList.add('hidden-el');
