@@ -904,6 +904,7 @@ if (typeof document !== 'undefined') (function () {
   document.addEventListener('keydown', e => {
     if ($('helpModal').classList.contains('show')) { if (e.key === 'Escape') closeHelp(); return; }
     if ($('statsModal').classList.contains('show')) { if (e.key === 'Escape') closeStats(); return; }
+    if (S.tab === 'unlimited' && !S.active && (S.solvedU || S.revealed) && e.key === 'Enter') { e.preventDefault(); $('skipBtn').click(); return; }
     if (!S.active || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (/^[0-9]$/.test(k)) typeDigit(Number(k));
@@ -943,7 +944,7 @@ if (typeof document !== 'undefined') (function () {
 
   // archive: every past daily, newest first
   const dateOf = n => new Date(Date.parse(LAUNCH + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-  const shortDate = d => { const t = new Date(d + 'T00:00:00Z'), f = o => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...o}).format(t); return f({weekday: 'short'}) + ' ' + t.getUTCDate() + ' ' + f({month: 'short'}); };
+  const shortDate = d => { const t = new Date(d + 'T00:00:00Z'), f = o => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...o}).format(t); return f({weekday: 'short'}) + ' ' + t.getUTCDate() + ' ' + f({month: 'short'}) + ' ' + String(t.getUTCFullYear()).slice(2); };
   // difficulty is the same forever for a day, so keep it rather than work it out each visit (key changes if the ratings are recalibrated)
   const DKEY = 'diffs_' + hashStr(JSON.stringify([TIER_RANKS, DIFF_RANKS])).toString(36);
   function diffOf(d) {
@@ -1267,7 +1268,8 @@ if (typeof document !== 'undefined') (function () {
     let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
     setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : dailyStart(d));
-    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false;
+    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false;
+    $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
     $('revealBtn').textContent = 'Show answer';
     feedback(''); renderOptions(); renderExpr();
@@ -1294,7 +1296,7 @@ if (typeof document !== 'undefined') (function () {
     $('bestStreak').textContent = store.get('bestStreak', 0);
     if (S.tab === 'unlimited') $('timer').textContent = String(S.sessSolved);
   }
-  $('skipBtn').addEventListener('click', () => { if (!S.revealed) S.sessStreak = 0; renderUnlimitedStats(); newUnlimited(); });
+  $('skipBtn').addEventListener('click', () => { if (!S.revealed && !S.solvedU) S.sessStreak = 0; renderUnlimitedStats(); newUnlimited(); });
   // each tap shows the next distinct answer
   $('revealBtn').addEventListener('click', () => {
     if (!S.revealed) {
@@ -1334,7 +1336,7 @@ if (typeof document !== 'undefined') (function () {
       if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
       renderUnlimitedStats();
       feedback('');
-      setTimeout(() => { if (S.tab === 'unlimited') newUnlimited(); }, reduce ? 600 : 1500);
+      S.solvedU = true; $('skipBtn').textContent = 'Next'; // wait for Next or Enter
     }
   }
 
