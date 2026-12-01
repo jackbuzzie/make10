@@ -674,7 +674,6 @@ if (typeof document !== 'undefined') (function () {
     clampCur();
     const e = $('expr');
     if (!S.tokens.length) e.innerHTML = !S.active ? ''
-      : S.tab === 'daily' && !solve(S.digits, S.m, S.hard) ? '<span class="ph">Not possible on these settings. Ease off one above.</span>'
       : '<span class="ph">Tap the numbers and symbols to make 10</span>';
     else {
       let out = '';
