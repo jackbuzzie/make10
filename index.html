@@ -134,7 +134,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 /* buttons + cards */
 .row{display:flex;gap:8px;}
 .btn{flex:1;height:48px;border-radius:14px;font-size:.92rem;font-weight:700;cursor:pointer;border:none;transition:background .2s,transform .1s;}
-.btn:active{transform:scale(.98);}
+.btn:active:not(:disabled){transform:scale(.98);}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
 .btn-primary{background:var(--text);color:var(--on-text);}
 .btn-primary:hover{background:var(--text-hover);}
 .btn-secondary{background:transparent;color:var(--muted);border:1px solid var(--line);}
@@ -897,7 +898,8 @@ if (typeof document !== 'undefined') (function () {
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     const canHarder = !rec.solved || harderOptions(rec).length > 0;
     $('harderBtn').textContent = rec.solved ? 'Go harder' : 'Play anyway';
-    $('harderBtn').classList.toggle('hidden-el', !canHarder);
+    $('harderBtn').disabled = !canHarder; // already solved on the hardest setting: show it greyed out
+    $('harderBtn').title = canHarder ? '' : 'You solved it on the hardest setting';
     $('toUnlimitedBtn').classList.toggle('hidden-el', canHarder);
     $('shareBox').classList.add('hidden-el');
     $('shareBtn').classList.toggle('hidden-el', !navigator.share);
