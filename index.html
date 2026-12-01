@@ -594,8 +594,12 @@ function dailyDigits(dateStr) {
   const pinned = new Set(Object.values(PINNED).map(d => d.join('')));
   for (;;) { const d = randomDigits(rnd); if (solve(d, LOOSEST, false) && !pinned.has(d.join(''))) return d; }
 }
-// predicted difficulty, 0-100, from how many different answers each setting allows
+// predicted difficulty, 1-99: how this carriage ranks against every possible daily carriage (on the default setting).
+// Harder = fewer answers on the default and on Easy, needing ÷, × or brackets, and no obvious answer; carriages
+// with no default answer rank above all others. DIFF_RANKS holds the score at each 1% step, worked out from all
+// 9,975 carriages that can be a daily, so the number means "harder than about X% of carriages".
 const DEFAULT_MODE = {adv: false, join: false}; // Hard | Simple | no joining
+const DIFF_RANKS = [-4.332,-4.208,-4.085,-4.005,-3.985,-3.859,-3.782,-3.782,-3.697,-3.638,-3.592,-3.572,-3.494,-3.494,-3.494,-3.467,-3.403,-3.403,-3.292,-3.233,-3.187,-3.061,-2.886,-2.781,-2.66,-2.524,-2.4,-2.31,-2.193,-2.145,-2.086,-2.033,-1.97,-1.911,-1.862,-1.799,-1.792,-1.722,-1.687,-1.645,-1.623,-1.553,-1.54,-1.484,-1.442,-1.386,-1.348,-1.309,-1.281,-1.218,-1.148,-1.113,-1.036,-0.973,-0.959,-0.861,-0.756,-0.585,1.206,1.487,1.59,1.683,1.746,1.817,1.865,1.907,1.965,2.022,2.064,2.116,2.147,2.198,2.242,2.281,2.341,2.391,2.475,2.524,2.595,2.648,2.733,2.806,2.891,2.961,3.009,3.061,3.118,3.182,3.252,3.307,3.333,3.425,3.534,3.668,3.723,3.841,4.084,4.084,4.5];
 function trivialOut(ds, ans) {
   if (ans.some(a => /^[0-9+\-]+$/.test(a))) return true;                // just adding and subtracting in order
   for (let i = 0; i < 3; i++) if (ds[i] + ds[i + 1] === 10) {            // friends of 10 side by side...
@@ -604,20 +608,20 @@ function trivialOut(ds, ans) {
   }
   return false;
 }
-function predictedDifficulty(ds) {
-  const def = allAnswers(ds, DEFAULT_MODE, true, 99);
-  const easy = allAnswers(ds, DEFAULT_MODE, false, 99).length;
-  let d;
-  if (def.length) {
-    d = [0, 65, 55, 48, 42][Math.min(def.length, 5)] || 35;
-    if (easy >= 8) d -= 8; else if (easy >= 5) d -= 4;
-    if (trivialOut(ds, def)) d = Math.min(d, 15);
-  } else {
-    d = 80;
-    if (allAnswers(ds, {adv: true, join: false}, true, 99).length <= 1) d += 10;
-    if (easy <= 3) d += 5;
+function difficultyScore(ds) {
+  const def = allAnswers(ds, DEFAULT_MODE, true, 99), easy = allAnswers(ds, DEFAULT_MODE, false, 99).length;
+  if (!def.length) {
+    const adv = allAnswers(ds, {adv: true, join: false}, true, 99).length;
+    return 4 - 0.6 * Math.log(1 + adv) - 0.4 * Math.log(1 + easy) + (easy ? 0 : 0.5);
   }
-  return Math.max(5, Math.min(95, d));
+  const best = def[0], count = c => best.split(c).length - 1;
+  const work = count('/') + (best.includes('(') ? 0.5 : 0) + 0.3 * count('*');
+  return -Math.log(1 + def.length) - 0.5 * Math.log(1 + easy) + 0.35 * work - (trivialOut(ds, def) ? 1.5 : 0);
+}
+function predictedDifficulty(ds) {
+  const s = +difficultyScore(ds).toFixed(4);
+  const below = DIFF_RANKS.filter(x => x < s).length, upTo = DIFF_RANKS.filter(x => x <= s).length;
+  return Math.max(1, Math.min(99, Math.round((below + upTo) / 2)));
 }
 function fmtTime(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function prettyExpr(s) { return s.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/([+−×÷])/g, ' $1 '); }
