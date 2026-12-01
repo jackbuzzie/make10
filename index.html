@@ -312,7 +312,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       <button class="btn btn-primary hidden-el" id="shareBtn">Share</button>
     </div>
     <div class="row" style="margin-top:10px">
-      <button class="btn btn-secondary" id="harderBtn">Go harder</button>
+      <button class="btn btn-secondary" id="harderBtn">Play again</button>
       <button class="btn btn-secondary" id="toUnlimitedBtn">Play unlimited</button>
       <button class="btn btn-secondary hidden-el" id="toArchiveBtn">All puzzles</button>
     </div>
@@ -742,7 +742,7 @@ if (typeof document !== 'undefined') (function () {
     return order.find(c => solve(ds, modeOf(c), c.diff === 'hard')) || order[order.length - 1];
   }
   // daily starts friendly: Easy | Simple if it works, otherwise the fewest extra tools (Joining before Advanced).
-  // Keen players use Go harder, and answers that fit a stricter setting count as it anyway.
+  // Keen players use Play again, and answers that fit a stricter setting count as it anyway.
   function dailyStart(ds) {
     const order = SETTING_COSTS.filter(c => c.diff === 'easy');
     return order.find(c => solve(ds, modeOf(c), false)) || order[order.length - 1];
@@ -773,11 +773,7 @@ if (typeof document !== 'undefined') (function () {
     c = cfg(c); b = cfg(b);
     return DR[c.diff] >= DR[b.diff] && OR[c.ops] >= OR[b.ops] && JR[c.join] >= JR[b.join] && rank(c) > rank(b);
   }
-  function harderOptions(b) { return ALL_SETTINGS.filter(c => stricter(c, b) && solve(S.digits, modeOf(c), c.diff === 'hard')); }
-  function allowedNow(c) { // during a Go harder run, any stricter setting
-    if (!(timed() && S.active && S.base)) return true;
-    return ALL_SETTINGS.filter(x => stricter(x, S.base)).some(x => x.diff === c.diff && x.ops === c.ops && x.join === c.join);
-  }
+  function allowedNow(c) { return true; } // Play again: any setting
   // greys out a setting the carriage on screen can't be solved with (daily mid-run, unlimited)
   function possible(c) { return !S.digits.length || !!solve(S.digits, modeOf(c), c.diff === 'hard'); }
   function modeLocked() { return timed() && !S.active; } // daily: fixed before Start and once done; switchable mid-run
@@ -1180,9 +1176,9 @@ if (typeof document !== 'undefined') (function () {
   });
   $('a2hsX').addEventListener('click', () => { store.set('a2hsHideUntil', Date.now() + 7 * 864e5); $('a2hs').classList.add('hidden-el'); });
   function finishDaily(solved, elapsed, answer, raw) {
-    S.shareLevel = null; // a new result: show the hardest level again
-    if (!solved && (S.base || S.practice)) { // gave up on a harder or replay run: keep the earlier result
-      if (S.base) store.set(PKEY(), null);
+    S.shareLevel = null; S.ansIdx = 0; // a new result: show the first solve again
+    if (!solved && (S.base || S.practice)) { // gave up on a Play again run: keep the earlier result
+      if (S.base) { store.set(PKEY(), null); const all = store.get(RKEY(), {}); if (all[S.day] && all[S.day].solved) { all[S.day].total = Date.now() - S.start; store.set(RKEY(), all); } }
       S.base = null; S.practice = false; S.active = false; stopTimer();
       const prev = dailyRecord(); setCfg(prev);
       $('timer').textContent = prev.solved ? fmtTime(prev.time) : '–';
@@ -1201,13 +1197,32 @@ if (typeof document !== 'undefined') (function () {
     if (answer) rec.answer = answer;
     if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = prev.sent; } // stats use the first solve of the day
     else if (raw) rec.raw = raw;
-    // Go harder: keep every level solved today, each with the clock time it was solved at
-    if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time, answer: rec.answer, ...(rec.hint ? {hint: true} : {})}]);
+    // Play again: each setting solved today is a share option, with the total clock time it was first solved at;
+    // another answer on a setting already solved is added to that setting's answers (its time and the share stay)
+    let note = '';
+    if (solved && prev && prev.solved) {
+      const lv = levelsOf(prev).map(l => ({...l, answers: (l.answers || [l.answer]).filter(Boolean)}));
+      const same = lv.find(l => label(l) === label(rec));
+      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = 'New setting'; }
+      else if (!same.answers.includes(rec.answer)) { same.answers.push(rec.answer); S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
+      else { S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.indexOf(rec.answer); note = 'Already found'; }
+      Object.assign(rec, {levels: lv, total: rec.time, time: lv[0].time, hint: lv[0].hint, answer: lv[0].answer});
+      if (!lv[0].hint) delete rec.hint;
+    }
     const all = store.get(RKEY(), {}); all[S.day] = rec; store.set(RKEY(), all); store.set(PKEY(), null);
     S.active = false; stopTimer();
     if (solved) $('timer').textContent = fmtTime(rec.time);
     $('board').classList.add('hidden-el');
     showResult(rec); renderOptions(); renderStats();
+    if (note) answerToast(note, raw);
+  }
+  // Play again: how many players found this answer (looked up, not saved)
+  function answerToast(note, raw) {
+    if (note !== 'New answer' && !note.startsWith('New setting')) return toast(note);
+    fetch(API + '/answer?day=' + S.day + '&answer=' + encodeURIComponent(raw)).then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
+      if (!a || a.solvers < MIN_PLAYERS) return toast(note);
+      toast(a.found ? a.share + '% of players found this answer' : 'Nobody else has found this answer');
+    });
   }
   // today's numbers from everyone (make10-stats worker on Cloudflare)
   const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://api.make10game.com';
@@ -1266,8 +1281,9 @@ if (typeof document !== 'undefined') (function () {
     $('cAxisMax').textContent = fmtTime(h.step * (n - 1)) + '+';
   }
   function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer, ...(r.hint ? {hint: true} : {})}]; }
-  // which solved level the result card (answer + share text) is showing; defaults to the hardest
-  function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel != null ? S.shareLevel : lv.length - 1, lv.length - 1)]; }
+  // which solved setting the result card (answer + share text) is showing; defaults to the first solve
+  function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel || 0, lv.length - 1)]; }
+  function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
   // gave up: every answer, one at a time (tap for the next), like Show answer in unlimited
   function showGaveUpAnswer() {
     const a = S.gaveUpAnswers || [], n = a.length, el = $('resSolution');
@@ -1275,19 +1291,17 @@ if (typeof document !== 'undefined') (function () {
     el.innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (S.gaveUpIdx + 1) + ' of ' + n + ' | ' + TAP.toLowerCase() + ' for another</div>' : '') + richExpr(prettyExpr(a[S.gaveUpIdx] || '') + ' = 10');
   }
   $('resSolution').addEventListener('click', () => {
-    const rec = dailyRecord(); const n = (S.gaveUpAnswers || []).length;
-    if (!rec || rec.solved || S.active || n < 2) return;
+    const rec = dailyRecord(); if (!rec || S.active) return;
+    if (rec.solved) { const n = answersOf(pickedLevel(rec), rec).length; if (n > 1) { S.ansIdx = ((S.ansIdx || 0) + 1) % n; showResult(rec); } return; }
+    const n = (S.gaveUpAnswers || []).length; if (n < 2) return;
     S.gaveUpIdx = (S.gaveUpIdx + 1) % n; showGaveUpAnswer();
   });
   function showResult(rec) {
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     renderA2hs();
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
-    const canHarder = !rec.solved || harderOptions(rec).length > 0;
-    // solved on the hardest setting: Play again instead, to hunt for a rarer answer (doesn't change your result)
-    $('harderBtn').textContent = !rec.solved ? 'Play anyway' : canHarder ? 'Go harder' : 'Play again';
-    $('harderBtn').disabled = false; $('harderBtn').title = '';
-    $('toUnlimitedBtn').classList.toggle('hidden-el', canHarder || S.tab === 'archive');
+    $('harderBtn').textContent = rec.solved ? 'Play again' : 'Play anyway';
+    $('toUnlimitedBtn').classList.toggle('hidden-el', S.tab === 'archive');
     $('toArchiveBtn').classList.toggle('hidden-el', S.tab !== 'archive');
     $('shareBox').classList.add('hidden-el');
     $('shareBtn').classList.toggle('hidden-el', !navigator.share);
@@ -1298,9 +1312,9 @@ if (typeof document !== 'undefined') (function () {
       $('resSub').innerHTML = lv.length > 1
         ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + (l.hint ? '*' : '') + '</b></button>').join('')
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
-      const ans = pick.answer || (pick === lv[lv.length - 1] ? rec.answer : null); // older results only kept the last answer
-      $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.remove('more');
-      if (ans) $('resSolution').innerHTML = richExpr(ans + ' = 10');
+      const all = answersOf(pick, rec), n = all.length, i = Math.min(S.ansIdx || 0, n - 1), ans = all[i];
+      $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', n > 1);
+      if (ans) $('resSolution').innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (i + 1) + ' of ' + n + ' | ' + TAP.toLowerCase() + ' for another</div>' : '') + richExpr(ans + ' = 10');
     } else {
       $('resTitle').textContent = 'gave up';
       $('resSub').innerHTML = 'Carriage <b>' + S.digits.join(' ') + '</b> | ' + modeTxt;
@@ -1369,7 +1383,7 @@ if (typeof document !== 'undefined') (function () {
   }
   $('resSub').addEventListener('click', e => {
     const b = e.target.closest('.res-level'); if (!b) return;
-    S.shareLevel = +b.dataset.lv; showResult(dailyRecord());
+    S.shareLevel = +b.dataset.lv; S.ansIdx = 0; showResult(dailyRecord());
   });
   $('copyBtn').addEventListener('click', copyResult);
   // opens the phone's share menu (also on computers whose browser has one)
@@ -1383,20 +1397,17 @@ if (typeof document !== 'undefined') (function () {
   });
   $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
   $('toArchiveBtn').addEventListener('click', () => setTab('archive'));
-  // same carriage, stricter setting; the clock carries on from your solved time
+  // Play again: same carriage and settings, any setting allowed; the clock carries on from your total time
   $('harderBtn').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec) return;
-    if (!rec.solved || !harderOptions(rec).length) { // replay (after giving up, or Play again); the result stays as it is
-      if (rec.solved) setCfg(rec);
+    if (!rec.solved) { // Play anyway (after giving up): the result stays as it is
       S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0; S.hint = false;
       S.tokens = []; S.cur = 0; feedback(''); beginDailyBoard();
       return;
     }
-    const opts = harderOptions(rec);
-    const next = opts.sort((a, b) => rank(a) - rank(b))[0];
     S.base = cfg(rec);
-    setCfg(next); saveCfg();
-    S.start = Date.now() - rec.time; S.tries = rec.tries || 0; S.hint = false;
+    setCfg(rec); saveCfg();
+    S.start = Date.now() - (rec.total || Math.max(...levelsOf(rec).map(l => l.time))); S.tries = rec.tries || 0; S.hint = false;
     S.tokens = []; S.cur = 0; feedback('');
     saveProgress(); beginDailyBoard();
   });
