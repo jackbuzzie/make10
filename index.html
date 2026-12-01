@@ -865,7 +865,7 @@ if (typeof document !== 'undefined') (function () {
     }
     clampCur();
     const last = S.tokens[S.cur - 1], after = S.tokens[S.cur];
-    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join) { feedback('Turn on Join to join them.', 'info'); return; }
+    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join && !autoOn('join', 'on', 'Joining')) { feedback('Joining isn\'t available here.', 'info'); return; }
     const tok = {t: 'd', i, v: S.digits[i]};
     insertTok(tok);
     feedback(''); renderExpr();
@@ -903,9 +903,22 @@ if (typeof document !== 'undefined') (function () {
     if (timed()) saveProgress();
     renderHint();
   }));
+  // using Joining or an advanced operator turns that setting on (your result still only counts what your answer used)
+  function autoOn(group, v, name) {
+    const next = {...cfg(S), [group]: v};
+    if (!allowedNow(next) || !possible(next)) return false;
+    S[group] = v; store.set(group, v); renderOptions(); toast(name + ' on');
+    return true;
+  }
+  // the strictest settings an answer fits: in order → Hard, no ^ √ ! → Simple, no joined digits → no Join
+  function answerCfg(tokens) {
+    const idx = tokens.filter(t => t.t === 'd').map(t => t.i);
+    const joined = tokens.some((t, k) => t.t === 'd' && tokens[k + 1] && tokens[k + 1].t === 'd');
+    return {diff: idx.every((x, k) => x === k) ? 'hard' : 'easy', ops: tokens.some(t => t.t === 'o' && '^r!'.includes(t.v)) ? 'advanced' : 'simple', join: joined ? 'on' : 'off'};
+  }
   function pushOp(v) {
     if (!S.active || hinted(v)) return;
-    if ((v === '^' || v === 'r' || v === '!') && !S.m.adv) return;
+    if ((v === '^' || v === 'r' || v === '!') && !S.m.adv && !autoOn('ops', 'advanced', 'Advanced')) return;
     insertTok({t: 'o', v}); feedback(''); renderExpr();
   }
   function typeDigit(d) {
@@ -1134,6 +1147,10 @@ if (typeof document !== 'undefined') (function () {
     }
     const prev = S.base ? dailyRecord() : null;
     S.base = null;
+    if (solved && raw) { // count the strictest settings your answer fits, e.g. Advanced on but only + used → Simple
+      const a = answerCfg(S.tokens);
+      if (label(a) !== label(S)) { setCfg(a); toast('Counted as ' + label(a)); }
+    }
     const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
     if (S.hint) rec.hint = true;
     if (answer) rec.answer = answer;
