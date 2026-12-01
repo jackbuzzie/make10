@@ -1,0 +1,16 @@
+name = "make10-stats"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[build]
+command = "node extract.mjs"
+
+[[routes]]
+pattern = "api.make10game.com"
+custom_domain = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "make10-stats"
+database_id = "ad4a0f4d-75c0-4568-92e3-db9ad68e895c"

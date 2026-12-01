@@ -1,0 +1,123 @@
+// make10 stats API (Cloudflare Worker + D1)
+//   POST /result  {day, device, solved, time, answer, diff, ops, join}  -> stats
+//   GET  /stats?day=YYYY-MM-DD&device=ID                               -> stats
+import {EPS, dailyDigits, evaluate} from './game.js';
+import {tokensFrom, canonical} from './canon.js';
+
+const ORIGINS = [/^https:\/\/(www\.)?make10game\.com$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/, DEVICE_RE = /^[a-z0-9]{8,40}$/;
+const MAX_PER_IP_PER_DAY = 40;
+
+const sydney = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
+
+function cors(req) {
+  const o = req.headers.get('Origin') || '';
+  return {
+    'Access-Control-Allow-Origin': ORIGINS.some(r => r.test(o)) ? o : 'https://make10game.com',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Vary': 'Origin',
+  };
+}
+const json = (req, body, status = 200) =>
+  new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors(req)}});
+
+async function hashIp(ip, day) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('make10:' + day + ':' + ip));
+  return [...new Uint8Array(buf).slice(0, 8)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// whole-day numbers, kept briefly so a rush of players doesn't re-read every row each time
+const dayCache = new Map();
+async function dayTotals(db, day) {
+  const hit = dayCache.get(day);
+  if (hit && Date.now() - hit.at < 15000) return hit.v;
+  const {results} = await db.prepare('SELECT solved, time_ms, canon FROM results WHERE day = ?').bind(day).all();
+  const times = [], answers = {};
+  for (const r of results) if (r.solved) { times.push(r.time_ms); answers[r.canon] = (answers[r.canon] || 0) + 1; }
+  times.sort((a, b) => a - b);
+  const v = {players: results.length, times, answers};
+  dayCache.set(day, {at: Date.now(), v});
+  if (dayCache.size > 4) dayCache.delete(dayCache.keys().next().value);
+  return v;
+}
+
+// a readable bin width so the chart reads in round numbers
+const STEPS = [5, 10, 15, 20, 30, 60, 120, 300, 600].map(s => s * 1000);
+function histogram(times, mine) {
+  const BINS = 12;
+  const p90 = times[Math.min(times.length - 1, Math.floor(times.length * 0.9))] || 60000;
+  const top = Math.max(p90, mine || 0);
+  const step = STEPS.find(s => s * BINS >= top) || STEPS[STEPS.length - 1];
+  const counts = new Array(BINS).fill(0);
+  for (const t of times) counts[Math.min(BINS - 1, Math.floor(t / step))]++;
+  return {step, counts, mine: mine != null ? Math.min(BINS - 1, Math.floor(mine / step)) : null};
+}
+
+async function stats(db, day, device) {
+  const [t, me] = await Promise.all([
+    dayTotals(db, day),
+    db.prepare('SELECT solved, time_ms, canon FROM results WHERE day = ? AND device = ?').bind(day, device).first(),
+  ]);
+  const solvers = t.times.length;
+  const out = {day, players: t.players, solved: solvers, solveRate: t.players ? Math.round(100 * solvers / t.players) : null, histogram: histogram(t.times, me && me.solved ? me.time_ms : null)};
+  if (me && me.solved) {
+    const slower = solvers - upperBound(t.times, me.time_ms);
+    out.fasterThan = solvers > 1 ? Math.round(100 * slower / (solvers - 1)) : null;
+    out.sameAnswer = t.answers[me.canon] || 1;
+    out.answerShare = Math.round(100 * out.sameAnswer / solvers);
+    out.answerKinds = Object.keys(t.answers).length;
+  }
+  return out;
+}
+function upperBound(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= x) lo = m + 1; else hi = m; } return lo; }
+
+async function submit(req, env) {
+  let b; try { b = await req.json(); } catch { return json(req, {error: 'bad json'}, 400); }
+  const {day, device} = b;
+  if (!DAY_RE.test(day || '') || !DEVICE_RE.test(device || '')) return json(req, {error: 'bad request'}, 400);
+  const now = new Date();
+  if (day !== sydney(now) && day !== sydney(new Date(now - 864e5))) return json(req, {error: 'that carriage has closed'}, 400);
+  const diff = b.diff === 'easy' ? 'easy' : 'hard', ops = b.ops === 'advanced' ? 'advanced' : 'simple', join = b.join === 'on' ? 'on' : 'off';
+  const solved = b.solved ? 1 : 0;
+  let time = null, canon = null, answer = null;
+  if (solved) {
+    time = Math.round(Number(b.time));
+    if (!(time >= 1000 && time < 864e5)) return json(req, {error: 'bad time'}, 400);
+    const digits = dailyDigits(day);
+    const tokens = tokensFrom(b.answer, digits);
+    if (!tokens) return json(req, {error: 'bad answer'}, 400);
+    let r;
+    try { r = evaluate(tokens, digits, {adv: ops === 'advanced', join: join === 'on'}, diff === 'hard'); } catch { return json(req, {error: 'bad answer'}, 400); }
+    if (!r.complete || Math.abs(r.value - 10) > EPS || (diff === 'hard' && !r.ordered) || new Set(tokens.filter(x => x.t === 'd').map(x => x.i)).size !== 4)
+      return json(req, {error: 'that doesn\'t make 10'}, 400);
+    canon = canonical(tokens); answer = b.answer;
+    if (!canon) return json(req, {error: 'bad answer'}, 400);
+  }
+  const ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE day = ? AND ip = ?').bind(day, ip).first('n');
+  if (n >= MAX_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
+  // first finish of the day counts; later ones (Go harder, replays) are ignored
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now()).run();
+  if (ins.meta.changes) dayCache.delete(day);
+  return json(req, await stats(env.DB, day, device));
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(req)});
+    try {
+      if (req.method === 'POST' && url.pathname === '/result') return await submit(req, env);
+      if (req.method === 'GET' && url.pathname === '/stats') {
+        const day = url.searchParams.get('day') || '', device = url.searchParams.get('device') || '';
+        if (!DAY_RE.test(day) || !DEVICE_RE.test(device)) return json(req, {error: 'bad request'}, 400);
+        return json(req, await stats(env.DB, day, device));
+      }
+      return json(req, {error: 'not found'}, 404);
+    } catch (e) {
+      return json(req, {error: 'server error'}, 500);
+    }
+  },
+};

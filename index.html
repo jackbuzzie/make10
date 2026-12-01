@@ -161,6 +161,14 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .result-sub{font-size:.92rem;color:var(--muted);line-height:1.55;}
 .result-sub b{color:var(--text);font-weight:700;}
 .solution{font-size:1.15rem;font-weight:700;background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:14px;word-break:break-word;}
+.community{margin-top:16px;}
+.stats.c3{grid-template-columns:repeat(3,1fr);}
+.stats.c1{grid-template-columns:1fr;}
+.community .hide{display:none;}
+.curve{display:block;width:100%;height:56px;margin-top:14px;}
+.curve rect{fill:var(--faint);}
+.curve rect.me{fill:var(--accent);}
+.curve-axis{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-top:4px;}
 .share-preview{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg);font-size:.92rem;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
 .share-box{width:100%;margin-top:14px;font-family:inherit;font-size:.9rem;line-height:1.5;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);resize:none;}
 .modal .stats{margin:6px 0 4px;}
@@ -244,6 +252,15 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="diff-pill res-diff" id="resDiff"></div>
     <div class="result-sub" id="resSub"></div>
     <div class="solution hidden-el" id="resSolution"></div>
+    <div class="community hidden-el" id="community">
+      <div class="stats c3">
+        <div id="cFast"><div class="stat-num" id="cFastNum">–</div><div class="stat-label" id="cFastLbl">Faster than</div></div>
+        <div id="cRare"><div class="stat-num" id="cRareNum">–</div><div class="stat-label">Found your answer</div></div>
+        <div><div class="stat-num" id="cRateNum">–</div><div class="stat-label">Solved today</div></div>
+      </div>
+      <svg class="curve" id="cCurve" viewBox="0 0 240 56" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="curve-axis"><span>0:00</span><span id="cPlayers"></span><span id="cAxisMax"></span></div>
+    </div>
     <div class="share-preview hidden-el" id="sharePreview"></div>
     <textarea class="share-box hidden-el" id="shareBox" readonly rows="3"></textarea>
     <div class="row" style="margin-top:14px">
@@ -929,7 +946,7 @@ if (typeof document !== 'undefined') (function () {
     resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
   });
   function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
-  function finishDaily(solved, elapsed, answer) {
+  function finishDaily(solved, elapsed, answer, raw) {
     if (!solved && (S.base || S.practice)) { // gave up on a harder or replay run: keep the earlier result
       if (S.base) store.set('progress', null);
       S.base = null; S.practice = false; S.active = false; stopTimer();
@@ -943,6 +960,8 @@ if (typeof document !== 'undefined') (function () {
     S.base = null;
     const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
     if (answer) rec.answer = answer;
+    if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = true; } // stats use the first solve of the day
+    else if (raw) rec.raw = raw;
     // Go harder: keep every level solved today, each with the clock time it was solved at
     if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time}]);
     const all = dailyAll(); all[S.today] = rec; store.set('daily3', all); store.set('progress', null);
@@ -950,6 +969,53 @@ if (typeof document !== 'undefined') (function () {
     if (solved) $('timer').textContent = fmtTime(rec.time);
     $('board').classList.add('hidden-el');
     showResult(rec); renderOptions(); renderStats();
+  }
+  // today's numbers from everyone (make10-stats worker on Cloudflare)
+  const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://api.make10game.com';
+  function deviceId() {
+    let id = store.get('device', null);
+    if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, '').slice(0, 24); store.set('device', id); }
+    return id;
+  }
+  // answer as tile positions and operators, e.g. '0+1*(2-3)', so the server can check it
+  function rawAnswer() { return S.tokens.map(t => t.t === 'd' ? String(t.i) : t.v).join(''); }
+  function sendResult(day, rec) {
+    const first = levelsOf(rec)[0];
+    return fetch(API + '/result', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+      day, device: deviceId(), solved: rec.solved, time: rec.solved ? first.time : null, answer: rec.raw || null,
+      diff: first.diff, ops: first.ops, join: first.join})})
+      .then(r => r.json().then(j => {
+        if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = true; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying
+        return r.ok ? j : null;
+      }));
+  }
+  function loadCommunity(rec) {
+    const day = S.today, box = $('community');
+    if (!rec.sent && !rec.raw && rec.solved) { box.classList.add('hidden-el'); return; } // finished before stats existed
+    const req = rec.sent
+      ? fetch(API + '/stats?day=' + day + '&device=' + deviceId()).then(r => r.ok ? r.json() : null)
+      : sendResult(day, rec);
+    req.then(st => { if (st && S.today === day && S.tab === 'daily') renderCommunity(st, rec); else box.classList.add('hidden-el'); })
+       .catch(() => box.classList.add('hidden-el'));
+  }
+  function renderCommunity(st, rec) {
+    const box = $('community'); box.classList.remove('hidden-el');
+    const mine = rec.solved && st.answerShare != null;
+    $('cFast').classList.toggle('hide', !mine); $('cRare').classList.toggle('hide', !mine);
+    $('community').querySelector('.stats').classList.toggle('c1', !mine);
+    if (mine) {
+      $('cFastNum').textContent = st.fasterThan == null ? '1st' : st.fasterThan + '%';
+      $('cFastLbl').textContent = st.fasterThan == null ? 'To solve today' : 'Faster than';
+      $('cRareNum').textContent = st.answerShare + '%';
+    }
+    $('cRateNum').textContent = st.solveRate == null ? '–' : st.solveRate + '%';
+    $('cPlayers').textContent = st.players.toLocaleString() + (st.players === 1 ? ' player' : ' players');
+    const h = st.histogram, n = h.counts.length, top = Math.max(1, ...h.counts), w = 240 / n;
+    $('cCurve').innerHTML = h.counts.map((c, i) => {
+      const bh = c ? Math.max(3, 54 * c / top) : 1;
+      return '<rect' + (i === h.mine ? ' class="me"' : '') + ' x="' + (i * w + 1.5).toFixed(1) + '" y="' + (56 - bh).toFixed(1) + '" width="' + (w - 3).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2"/>';
+    }).join('');
+    $('cAxisMax').textContent = fmtTime(h.step * (n - 1)) + '+';
   }
   function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time}]; }
   function showResult(rec) {
@@ -980,6 +1046,7 @@ if (typeof document !== 'undefined') (function () {
       $('resSolution').innerHTML = richExpr(prettyExpr(ans || '') + ' = 10');
     }
     $('sharePreview').textContent = shareText(); $('sharePreview').classList.remove('hidden-el');
+    loadCommunity(rec);
   }
   function streaks(all) {
     const dates = Object.keys(all).filter(d => all[d].solved).sort();
@@ -1123,8 +1190,8 @@ if (typeof document !== 'undefined') (function () {
         showResult(dailyRecord()); renderOptions(); toast('Solved');
       }, reduce ? 300 : 1300);
     } else if (S.tab === 'daily') {
-      const answer = exprText();
-      setTimeout(() => finishDaily(true, elapsed, answer), reduce ? 300 : 1300);
+      const answer = exprText(), raw = rawAnswer();
+      setTimeout(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
     } else {
       S.sessSolved++; S.sessStreak++;
       if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
