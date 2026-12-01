@@ -1212,7 +1212,7 @@ if (typeof document !== 'undefined') (function () {
   function sendResult(day, rec) {
     const first = levelsOf(rec)[0];
     return fetch(API + '/result', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
-      day, device: deviceId(), solved: rec.solved, time: rec.solved ? first.time : null, answer: rec.raw || null,
+      day, device: deviceId(), solved: rec.solved, time: rec.solved ? first.time : rec.time, // gave up: how long they tried answer: rec.raw || null,
       diff: first.diff, ops: first.ops, join: first.join})})
       .then(r => r.json().then(j => {
         if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = true; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying

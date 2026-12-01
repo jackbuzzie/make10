@@ -94,6 +94,9 @@ async function submit(req, env) {
       return json(req, {error: 'that doesn\'t make 10'}, 400);
     canon = canonical(tokens); answer = b.answer;
     if (!canon) return json(req, {error: 'bad answer'}, 400);
+  } else if (b.time != null) { // gave up: how long they tried (not used in the solve-time stats)
+    const t = Math.round(Number(b.time));
+    if (t >= 0 && t < 864e5) time = t;
   }
   const ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE day = ? AND ip = ?').bind(day, ip).first('n');
