@@ -2,7 +2,7 @@
 
 **▶ Play:** https://make10game.com/
 
-The Sydney train carriage game. Use all four digits of a carriage number to make 10.
+Use all four digits to make 10 | a new game every day.
 A timed daily puzzle with shareable results, or unlimited play.
 
 - **Difficulty:** Easy (digits in any order) or Hard (digits in the order given)
