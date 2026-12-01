@@ -355,6 +355,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     </ul>
     <h3>Daily</h3>
     <p>Resets at midnight, Sydney time.</p>
+    <h3>Always possible</h3>
+    <p>Every game has an answer. Settings it can't be solved with are greyed out.</p>
     <p style="margin-top:12px">Example: <b>1 2 3 4</b> → 1 + 2 + 3 + 4 = 10</p>
     <button class="btn btn-primary" id="helpClose">Got it</button>
   </div>
@@ -655,7 +657,11 @@ if (typeof document !== 'undefined') (function () {
     if (ops !== 'simple') ops = 'advanced';
     return {diff, ops, join};
   }
-  const DAILY_START = {diff: 'hard', ops: 'simple', join: 'off'}; // every daily starts here; ease off once the clock is running
+  // every daily starts on the hardest setting its carriage can be solved with; ease off once the clock is running
+  function dailyStart(ds) {
+    const order = ALL_SETTINGS.slice().sort((a, b) => rank(b) - rank(a) || DR[b.diff] - DR[a.diff] || OR[b.ops] - OR[a.ops]);
+    return order.find(c => solve(ds, modeOf(c), c.diff === 'hard')) || order[order.length - 1];
+  }
   const S = {
     tab: 'daily', ...cfg({diff: store.get('diff', 'hard'), ops: store.get('ops', 'simple'), join: store.get('join', 'off')}),
     get hard() { return this.diff === 'hard'; },
@@ -937,7 +943,7 @@ if (typeof document !== 'undefined') (function () {
       showResult(rec);
     } else {
       S.active = false; stopTimer(); $('timer').textContent = '0:00';
-      setCfg(DAILY_START);
+      setCfg(dailyStart(S.digits));
       $('dailyStart').classList.remove('hidden-el');
       $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
       $('board').classList.add('hidden-el');
