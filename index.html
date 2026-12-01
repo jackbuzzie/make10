@@ -104,7 +104,9 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .expr{font-size:1.6rem;font-weight:700;letter-spacing:-.01em;text-align:center;word-break:break-word;}
 .expr .ph{color:var(--muted);font-size:.95rem;font-weight:500;}
-.res-level{margin-top:2px;}
+.res-level{display:block;width:100%;margin-top:4px;padding:5px 10px;border:none;border-radius:10px;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer;}
+.res-level:hover{background:var(--key);}
+.res-level.on{background:var(--accent-soft);color:var(--text);}
 .rad{display:inline-block;height:.95em;width:.72em;vertical-align:-.1em;overflow:visible;}
 .key .rad{height:1em;}
 .expr .tk{cursor:text;}
@@ -893,6 +895,7 @@ if (typeof document !== 'undefined') (function () {
   function dailyRecord() { return dailyAll()[S.today] || null; }
   function saveProgress() { if (S.practice) return; store.set('progress', {date: S.today, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null}); }
   function showDaily() {
+    S.shareLevel = null;
     S.digits = dailyDigits(S.today);
     const n = dayNumber(S.today);
     const diffPct = predictedDifficulty(dailyDigits(S.today));
@@ -951,6 +954,7 @@ if (typeof document !== 'undefined') (function () {
   });
   function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
   function finishDaily(solved, elapsed, answer, raw) {
+    S.shareLevel = null; // a new result: show the hardest level again
     if (!solved && (S.base || S.practice)) { // gave up on a harder or replay run: keep the earlier result
       if (S.base) store.set('progress', null);
       S.base = null; S.practice = false; S.active = false; stopTimer();
@@ -967,7 +971,7 @@ if (typeof document !== 'undefined') (function () {
     if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = true; } // stats use the first solve of the day
     else if (raw) rec.raw = raw;
     // Go harder: keep every level solved today, each with the clock time it was solved at
-    if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time}]);
+    if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time, answer: rec.answer}]);
     const all = dailyAll(); all[S.today] = rec; store.set('daily3', all); store.set('progress', null);
     S.active = false; stopTimer();
     if (solved) $('timer').textContent = fmtTime(rec.time);
@@ -1021,7 +1025,9 @@ if (typeof document !== 'undefined') (function () {
     }).join('');
     $('cAxisMax').textContent = fmtTime(h.step * (n - 1)) + '+';
   }
-  function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time}]; }
+  function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer}]; }
+  // which solved level the result card (answer + share text) is showing; defaults to the hardest
+  function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel != null ? S.shareLevel : lv.length - 1, lv.length - 1)]; }
   function showResult(rec) {
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     const canHarder = !rec.solved || harderOptions(rec).length > 0;
@@ -1034,12 +1040,13 @@ if (typeof document !== 'undefined') (function () {
     const modeTxt = label(rec);
     if (rec.solved) {
       $('resTitle').textContent = 'you made10';
-      const lv = levelsOf(rec);
+      const lv = levelsOf(rec), pick = pickedLevel(rec);
       $('resSub').innerHTML = lv.length > 1
-        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map(l => '<div class="res-level">' + label(l) + ' <b>' + fmtTime(l.time) + '</b></div>').join('')
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + '</b></button>').join('')
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
-      $('resSolution').classList.toggle('hidden-el', !rec.answer);
-      if (rec.answer) $('resSolution').innerHTML = richExpr(rec.answer + ' = 10');
+      const ans = pick.answer || (pick === lv[lv.length - 1] ? rec.answer : null); // older results only kept the last answer
+      $('resSolution').classList.toggle('hidden-el', !ans);
+      if (ans) $('resSolution').innerHTML = richExpr(ans + ' = 10');
     } else {
       $('resTitle').textContent = 'gave up';
       $('resSub').innerHTML = 'Carriage <b>' + S.digits.join(' ') + '</b> | ' + modeTxt;
@@ -1072,12 +1079,13 @@ if (typeof document !== 'undefined') (function () {
   function shareText(withLink = true) {
     const rec = dailyRecord(); if (!rec) return '';
     const lv = rec.solved ? levelsOf(rec) : null;
-    const top = cfg(lv ? lv[lv.length - 1] : rec); // hardest level reached
+    const pick = lv ? pickedLevel(rec) : null;
+    const top = cfg(pick || rec); // the level picked on the result card (hardest by default)
     const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
     return [
       keycaps,
       '🔟 make10 #' + dayNumber(S.today) + (rec.solved ? ' ✅' : ' ❌'),
-      ...(rec.solved ? ['⏱️ ' + shareTime(lv[lv.length - 1].time)] : []),
+      ...(rec.solved ? ['⏱️ ' + shareTime(pick.time)] : []),
       top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
       top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
       ...(top.join === 'on' ? ['🔗 Join'] : []),
@@ -1103,6 +1111,10 @@ if (typeof document !== 'undefined') (function () {
     $('shareBox').classList.add('hidden-el');
     if (ok) toast('Copied'); else showShareBox(text); // couldn't copy: show a selectable box instead
   }
+  $('resSub').addEventListener('click', e => {
+    const b = e.target.closest('.res-level'); if (!b) return;
+    S.shareLevel = +b.dataset.lv; showResult(dailyRecord());
+  });
   $('copyBtn').addEventListener('click', copyResult);
   // opens the phone's share menu (also on computers whose browser has one)
   $('shareBtn').addEventListener('click', async () => {
