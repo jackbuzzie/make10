@@ -342,9 +342,11 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="streak-line hidden-el" id="unlimitedLine"><span>Solved <b id="sessSolved">0</b></span><span>Streak <b id="sessStreak">0</b></span><span>Best <b id="bestStreak">0</b></span></div>
     <div class="row" id="unlimitedBtns">
       <button class="btn btn-secondary" id="skipBtn">New</button>
+      <button class="btn btn-secondary hint-btn" id="hintBtnU">Hint</button>
       <button class="btn btn-secondary" id="revealBtn">Show answer</button>
     </div>
     <div class="row hidden-el" id="dailyBtns">
+      <button class="btn btn-secondary hint-btn" id="hintBtnD">Hint</button>
       <button class="btn btn-secondary" id="giveUpBtn">Give up</button>
     </div>
   </div>
@@ -655,6 +657,7 @@ function difficultyScore(ds, c) {
   return -Math.log(1 + ans.length) - 0.5 * Math.log(1 + any) + 0.35 * work - (trivialOut(ds, ans) ? 1.5 : 0);
 }
 function settingDifficulty(ds, c) {
+  if (ds.reduce((a, b) => a + b, 0) === 10) return 1; // just add them up: as easy as it gets, on any setting
   const sc = difficultyScore(ds, c); if (sc == null) return null;
   const s = +sc.toFixed(4), R = DIFF_RANKS[[c.diff, c.ops, c.join].join()];
   const below = R.filter(x => x < s).length, upTo = R.filter(x => x <= s).length;
@@ -755,6 +758,7 @@ if (typeof document !== 'undefined') (function () {
     document.querySelectorAll('.checks').forEach(g => g.classList.toggle('locked', locked));
     $('board').classList.toggle('adv-on', S.m.adv);
     $('carriageMode').textContent = label(S);
+    renderHint();
   }
   document.querySelectorAll('.checks input').forEach(c => c.addEventListener('change', () => {
     const v = 'toggle' in c.dataset ? (c.checked ? 'on' : 'off') : c.value;
@@ -867,8 +871,32 @@ if (typeof document !== 'undefined') (function () {
     else { S.tokens.splice(k, 1); S.cur = k; } // the next digit tapped fills this gap
     feedback(''); renderExpr();
   }
+  // hint: greys out the operators that no answer on this setting uses (greyed out itself if that's none)
+  const hintCache = {};
+  function hintOff() {
+    if (!S.digits.length) return [];
+    const key = S.digits.join('') + label(S);
+    if (!hintCache[key]) {
+      const used = new Set(), ch = {'+': '+', '-': '-', '*': '*', '/': '/', '(': '(', '^': '^', '√': 'r', '!': '!'};
+      allAnswers(S.digits, S.m, S.hard, 999).forEach(a => { for (const c of a) if (ch[c]) used.add(ch[c]); });
+      hintCache[key] = ['+', '-', '*', '/', '(', ...(S.m.adv ? ['^', 'r', '!'] : [])].filter(k => !used.has(k));
+    }
+    return hintCache[key];
+  }
+  function hinted(k) { return S.hint && hintOff().includes(k === ')' ? '(' : k); }
+  function renderHint() {
+    const off = hintOff();
+    document.querySelectorAll('.hint-btn').forEach(b => { b.disabled = !S.active || S.hint || !off.length; });
+    document.querySelectorAll('#keys .key').forEach(b => { if (!b.classList.contains('fn')) b.disabled = hinted(b.dataset.k); });
+  }
+  document.querySelectorAll('.hint-btn').forEach(b => b.addEventListener('click', () => {
+    if (!S.active || !hintOff().length) return;
+    S.hint = true; if (window.gcEvent) gcEvent('Hint ' + S.tab);
+    if (timed()) saveProgress();
+    renderHint();
+  }));
   function pushOp(v) {
-    if (!S.active) return;
+    if (!S.active || hinted(v)) return;
     if ((v === '^' || v === 'r' || v === '!') && !S.m.adv) return;
     insertTok({t: 'o', v}); feedback(''); renderExpr();
   }
@@ -958,7 +986,7 @@ if (typeof document !== 'undefined') (function () {
   const dateOf = n => new Date(Date.parse(LAUNCH + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const shortDate = d => { const t = new Date(d + 'T00:00:00Z'), f = o => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...o}).format(t); return f({weekday: 'short'}) + ' ' + t.getUTCDate() + ' ' + f({month: 'short'}) + ' ' + String(t.getUTCFullYear()).slice(2); };
   // difficulty is the same forever for a day, so keep it rather than work it out each visit (key changes if the ratings are recalibrated)
-  const DKEY = 'diffs_' + hashStr(JSON.stringify([TIER_RANKS, DIFF_RANKS])).toString(36);
+  const DKEY = 'diffs_' + hashStr(JSON.stringify([TIER_RANKS, DIFF_RANKS, 'sum10'])).toString(36);
   function diffOf(d) {
     const c = store.get(DKEY, {});
     if (c[d] == null) { c[d] = predictedDifficulty(dailyDigits(d)); store.set(DKEY, c); }
@@ -999,7 +1027,7 @@ if (typeof document !== 'undefined') (function () {
   const RKEY = () => S.tab === 'archive' ? 'archive' : 'daily3', PKEY = () => S.tab === 'archive' ? 'archProgress' : 'progress';
   // archive: your archive result, else the one from playing it on the day
   function dailyRecord() { return (S.tab === 'archive' && store.get('archive', {})[S.day]) || dailyAll()[S.day] || null; }
-  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null}); }
+  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null, hint: !!S.hint}); }
   function showDaily() {
     S.shareLevel = null;
     const arch = S.tab === 'archive';
@@ -1024,7 +1052,7 @@ if (typeof document !== 'undefined') (function () {
     S.tokens = []; S.cur = 0; feedback('');
     if (prog && prog.date === S.day) {
       // resume an in-progress run (refreshing doesn't reset the clock)
-      setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null;
+      setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null; S.hint = !!prog.hint;
       beginDailyBoard();
     } else if (rec) {
       S.active = false; stopTimer(); S.base = null;
@@ -1051,7 +1079,7 @@ if (typeof document !== 'undefined') (function () {
     startTimer(); renderOptions(); renderExpr();
   }
   $('dailyStartBtn').addEventListener('click', () => {
-    S.start = Date.now(); S.tries = 0; saveProgress(); beginDailyBoard();
+    S.start = Date.now(); S.tries = 0; S.hint = false; saveProgress(); beginDailyBoard();
   });
   // confirm with a second tap (confirm() is blocked in some browsers)
   $('giveUpBtn').addEventListener('click', () => {
@@ -1078,11 +1106,12 @@ if (typeof document !== 'undefined') (function () {
     const prev = S.base ? dailyRecord() : null;
     S.base = null;
     const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
+    if (S.hint) rec.hint = true;
     if (answer) rec.answer = answer;
     if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = true; } // stats use the first solve of the day
     else if (raw) rec.raw = raw;
     // Go harder: keep every level solved today, each with the clock time it was solved at
-    if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time, answer: rec.answer}]);
+    if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time, answer: rec.answer, ...(rec.hint ? {hint: true} : {})}]);
     const all = store.get(RKEY(), {}); all[S.day] = rec; store.set(RKEY(), all); store.set(PKEY(), null);
     S.active = false; stopTimer();
     if (solved) $('timer').textContent = fmtTime(rec.time);
@@ -1139,7 +1168,7 @@ if (typeof document !== 'undefined') (function () {
     }).join('');
     $('cAxisMax').textContent = fmtTime(h.step * (n - 1)) + '+';
   }
-  function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer}]; }
+  function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer, ...(r.hint ? {hint: true} : {})}]; }
   // which solved level the result card (answer + share text) is showing; defaults to the hardest
   function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel != null ? S.shareLevel : lv.length - 1, lv.length - 1)]; }
   // gave up: every answer, one at a time (tap for the next), like Show answer in unlimited
@@ -1210,7 +1239,7 @@ if (typeof document !== 'undefined') (function () {
     const top = cfg(pick || rec); // the level picked on the result card (hardest by default)
     const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
     return [
-      (rec.solved ? '✅' : '❌') + keycaps,
+      (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
       ...(rec.solved ? ['⏱️ ' + shareTime(pick.time)] : []),
       ...(rec.solved ? [ // gave up: no settings
@@ -1260,7 +1289,7 @@ if (typeof document !== 'undefined') (function () {
   $('harderBtn').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec) return;
     if (!rec.solved) { // replay after giving up; the result stays "gave up"
-      S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0;
+      S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0; S.hint = false;
       S.tokens = []; S.cur = 0; feedback(''); beginDailyBoard();
       return;
     }
@@ -1268,7 +1297,7 @@ if (typeof document !== 'undefined') (function () {
     const next = opts.sort((a, b) => rank(a) - rank(b))[0];
     S.base = cfg(rec);
     setCfg(next); saveCfg();
-    S.start = Date.now() - rec.time; S.tries = rec.tries || 0;
+    S.start = Date.now() - rec.time; S.tries = rec.tries || 0; S.hint = false;
     S.tokens = []; S.cur = 0; feedback('');
     saveProgress(); beginDailyBoard();
   });
@@ -1280,7 +1309,7 @@ if (typeof document !== 'undefined') (function () {
     let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
     setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : dailyStart(d));
-    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false;
+    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false;
     $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
     $('revealBtn').textContent = 'Show answer';
@@ -1313,7 +1342,7 @@ if (typeof document !== 'undefined') (function () {
   $('revealBtn').addEventListener('click', () => {
     if (!S.revealed) {
       S.answers = allAnswers(S.digits, S.m, S.hard); S.ansIdx = 0;
-      S.revealed = true; S.sessStreak = 0; S.active = false; renderUnlimitedStats(); renderExpr();
+      S.revealed = true; S.sessStreak = 0; S.active = false; renderUnlimitedStats(); renderExpr(); renderHint();
     } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
     const n = S.answers.length;
     if (!n) { feedback('No answer with these settings.', 'info'); return; }
