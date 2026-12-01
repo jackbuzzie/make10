@@ -1199,7 +1199,7 @@ if (typeof document !== 'undefined') (function () {
     const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
     if (S.hint) rec.hint = true;
     if (answer) rec.answer = answer;
-    if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = true; } // stats use the first solve of the day
+    if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = prev.sent; } // stats use the first solve of the day
     else if (raw) rec.raw = raw;
     // Go harder: keep every level solved today, each with the clock time it was solved at
     if (solved && prev && prev.solved) rec.levels = levelsOf(prev).concat([{...cfg(rec), time: rec.time, answer: rec.answer, ...(rec.hint ? {hint: true} : {})}]);
@@ -1221,17 +1221,21 @@ if (typeof document !== 'undefined') (function () {
   function sendResult(day, rec) {
     const first = levelsOf(rec)[0];
     return fetch(API + '/result', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
-      day, device: deviceId(), solved: rec.solved, time: rec.solved ? first.time : rec.time, // gave up: how long they tried answer: rec.raw || null,
+      day, device: deviceId(), solved: rec.solved,
+      time: rec.solved ? first.time : rec.time, // gave up: how long they tried
+      answer: rec.raw || null,
       diff: first.diff, ops: first.ops, join: first.join})})
       .then(r => r.json().then(j => {
-        if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = true; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying
+        if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = 2; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying
         return r.ok ? j : null;
       }));
   }
   function loadCommunity(rec) {
     const day = S.day, tab = S.tab, box = $('community');
     if (tab !== 'archive' && !rec.sent && !rec.raw && rec.solved) { box.classList.add('hidden-el'); return; } // finished before stats existed
-    const req = rec.sent || tab === 'archive' // archive: the day's numbers (closed days don't take new results)
+    // sent before 2 Dec 2026 counts; from then, only sent: 2 (a bug dropped answers from 00:52 to 09:10 that day, so resend those)
+    const sent = rec.sent === 2 || (rec.sent && day < '2026-12-02');
+    const req = sent || tab === 'archive' // archive: the day's numbers (closed days don't take new results)
       ? fetch(API + '/stats?day=' + day + '&device=' + deviceId()).then(r => r.ok ? r.json() : null)
       : sendResult(day, rec);
     req.then(st => { if (st && S.day === day && S.tab === tab) renderCommunity(st, rec); else box.classList.add('hidden-el'); })
