@@ -1226,9 +1226,9 @@ if (typeof document !== 'undefined') (function () {
       const key = canonKey(raw), keyOf = (l, k) => canonKey(l.raws[k] || textToRaw(l.answers[k]));
       const seen = key && lv.some(l => l.answers.some((a, k) => keyOf(l, k) === key));
       const idx = same ? same.answers.findIndex((a, k) => a === rec.answer || (key && keyOf(same, k) === key)) : -1;
-      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], raws: [raw], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = seen ? 'New setting | same answer, different order' : 'New setting'; }
+      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], raws: [raw], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = seen ? 'New setting | same answer, reordered' : 'New setting'; }
       else if (idx < 0) { same.answers.push(rec.answer); same.raws[same.answers.length - 1] = raw; S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
-      else { S.shareLevel = lv.indexOf(same); S.ansIdx = idx; note = same.answers[idx] === rec.answer ? 'Already found' : 'Same answer as before, in a different order'; }
+      else { S.shareLevel = lv.indexOf(same); S.ansIdx = idx; note = same.answers[idx] === rec.answer ? 'Already found' : 'Same answer, reordered'; }
       Object.assign(rec, {levels: lv, total: rec.time, time: lv[0].time, hint: lv[0].hint, answer: lv[0].answer});
       if (!lv[0].hint) delete rec.hint;
     }
@@ -1241,7 +1241,7 @@ if (typeof document !== 'undefined') (function () {
   }
   // Play again: save the new answer (not part of the first-solve stats) and say how many others found it
   function answerToast(note, raw, c) {
-    if (note === 'Already found' || note.includes('different order') || !raw) return toast(note);
+    if (note === 'Already found' || note.includes('reordered') || !raw) return toast(note);
     fetch(API + '/extra', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), answer: raw, diff: c.diff, ops: c.ops, join: c.join})})
       .then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
         delete foundCache[S.day + raw]; if (!$('community').classList.contains('hidden-el')) showFound(S.day, raw); // now counts this answer
@@ -1402,6 +1402,12 @@ if (typeof document !== 'undefined') (function () {
     }
     return raw => raw ? canonical(tokensFrom(raw, S.digits) || []) : null;
   })();
+  // flipping through saved answers: say so when the one on show is another one reordered (same stats)
+  function reorderedNote(rec) {
+    const raw = shownRaw(rec), key = canonKey(raw); if (!key) return;
+    const others = levelsOf(rec).flatMap((l, li) => answersOf(l, rec).map((a, k) => ({raw: (l.raws || (li === 0 ? [rec.raw] : []))[k] || textToRaw(a)})));
+    if (others.filter(o => canonKey(o.raw) === key).length > 1) toast('Same answer, reordered');
+  }
   const foundCache = {};
   function showFound(day, raw) {
     foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) $('cRareNum').textContent = Math.round(100 * f.found / f.solvers) + '%'; });
@@ -1421,7 +1427,7 @@ if (typeof document !== 'undefined') (function () {
   }
   $('resSolution').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec || S.active) return;
-    if (rec.solved) { const n = answersOf(pickedLevel(rec), rec).length; if (n > 1) { S.ansIdx = ((S.ansIdx || 0) + 1) % n; showResult(rec); } return; }
+    if (rec.solved) { const n = answersOf(pickedLevel(rec), rec).length; if (n > 1) { S.ansIdx = ((S.ansIdx || 0) + 1) % n; showResult(rec); reorderedNote(rec); } return; }
     const n = (S.gaveUpAnswers || []).length; if (n < 2) return;
     S.gaveUpIdx = (S.gaveUpIdx + 1) % n; showGaveUpAnswer();
   });
@@ -1512,7 +1518,7 @@ if (typeof document !== 'undefined') (function () {
   }
   $('resSub').addEventListener('click', e => {
     const b = e.target.closest('.res-level'); if (!b) return;
-    S.shareLevel = +b.dataset.lv; S.ansIdx = 0; showResult(dailyRecord());
+    S.shareLevel = +b.dataset.lv; S.ansIdx = 0; const rec = dailyRecord(); showResult(rec); reorderedNote(rec);
   });
   $('copyBtn').addEventListener('click', copyResult);
   // opens the phone's share menu (also on computers whose browser has one)
