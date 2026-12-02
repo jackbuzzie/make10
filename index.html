@@ -1222,9 +1222,13 @@ if (typeof document !== 'undefined') (function () {
     if (solved && prev && prev.solved) {
       const lv = levelsOf(prev).map((l, i) => ({...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && prev.raw ? [prev.raw] : [])}));
       const same = lv.find(l => label(l) === label(rec));
-      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], raws: [raw], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = 'New setting'; }
-      else if (!same.answers.includes(rec.answer)) { same.answers.push(rec.answer); same.raws[same.answers.length - 1] = raw; S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
-      else { S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.indexOf(rec.answer); note = 'Already found'; }
+      // the same sums in a different order count as the same answer (as in the stats)
+      const key = canonKey(raw), keyOf = (l, k) => canonKey(l.raws[k] || textToRaw(l.answers[k]));
+      const seen = key && lv.some(l => l.answers.some((a, k) => keyOf(l, k) === key));
+      const idx = same ? same.answers.findIndex((a, k) => a === rec.answer || (key && keyOf(same, k) === key)) : -1;
+      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], raws: [raw], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = seen ? 'New setting | same answer, different order' : 'New setting'; }
+      else if (idx < 0) { same.answers.push(rec.answer); same.raws[same.answers.length - 1] = raw; S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
+      else { S.shareLevel = lv.indexOf(same); S.ansIdx = idx; note = same.answers[idx] === rec.answer ? 'Already found' : 'Same answer as before, in a different order'; }
       Object.assign(rec, {levels: lv, total: rec.time, time: lv[0].time, hint: lv[0].hint, answer: lv[0].answer});
       if (!lv[0].hint) delete rec.hint;
     }
@@ -1237,7 +1241,7 @@ if (typeof document !== 'undefined') (function () {
   }
   // Play again: save the new answer (not part of the first-solve stats) and say how many others found it
   function answerToast(note, raw, c) {
-    if (note === 'Already found' || !raw) return toast(note);
+    if (note === 'Already found' || note.includes('different order') || !raw) return toast(note);
     fetch(API + '/extra', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), answer: raw, diff: c.diff, ops: c.ops, join: c.join})})
       .then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
         delete foundCache[S.day + raw]; if (!$('community').classList.contains('hidden-el')) showFound(S.day, raw); // now counts this answer
@@ -1297,7 +1301,11 @@ if (typeof document !== 'undefined') (function () {
     }
     $('cRateNum').textContent = st.solveRate == null ? '–' : st.solveRate + '%';
     $('cPlayers').textContent = st.players.toLocaleString() + (st.players === 1 ? ' player' : ' players');
-    const h = st.histogram, n = h.counts.length, top = Math.max(1, ...h.counts), w = 240 / n;
+    // fewer, wider bars while there are few players, so the chart isn't mostly gaps
+    const g = st.players < 40 ? 2 : 1, raw = st.histogram;
+    const h = {step: raw.step * g, mine: raw.mine == null ? null : Math.floor(raw.mine / g),
+      counts: Array.from({length: Math.ceil(raw.counts.length / g)}, (_, i) => raw.counts.slice(i * g, i * g + g).reduce((x, y) => x + y, 0))};
+    const n = h.counts.length, top = Math.max(1, ...h.counts), w = 240 / n;
     $('cCurve').innerHTML = h.counts.map((c, i) => {
       const bh = c ? Math.max(3, 54 * c / top) : 1;
       return '<rect' + (i === h.mine ? ' class="me"' : '') + ' x="' + (i * w + 1.5).toFixed(1) + '" y="' + (56 - bh).toFixed(1) + '" width="' + (w - 3).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2"/>';
@@ -1324,6 +1332,76 @@ if (typeof document !== 'undefined') (function () {
     }
     return out;
   }
+  // an answer's key for 'same answer, different order' (worker/src/canon.js, kept in step)
+  const canonKey = (() => {
+    function tokensFrom(answer, digits) {
+      if (typeof answer !== 'string' || answer.length > 40 || !/^[0-3+\-*/^r!()]+$/.test(answer)) return null;
+      return [...answer].map(c => /[0-3]/.test(c) ? {t: 'd', i: +c, v: digits[+c]} : {t: 'o', v: c});
+    }
+
+    function parse(tokens) {
+      const items = [];
+      for (const tk of tokens) {
+        const last = items[items.length - 1];
+        if (tk.t === 'd' && last && last.t === 'n') { last.s += tk.v; continue; }
+        items.push(tk.t === 'd' ? {t: 'n', s: String(tk.v)} : tk);
+      }
+      let pos = 0;
+      const peek = () => items[pos], is = v => peek() && peek().t === 'o' && peek().v === v;
+      function expr() {
+        let n = term();
+        while (is('+') || is('-')) { const o = items[pos++].v; n = {op: o, a: n, b: term()}; }
+        return n;
+      }
+      function term() {
+        let n = power();
+        while (is('*') || is('/')) { const o = items[pos++].v; n = {op: o, a: n, b: power()}; }
+        return n;
+      }
+      function power() {
+        const b = root();
+        if (is('^')) { pos++; return {op: '^', a: b, b: power()}; }
+        return b;
+      }
+      function root() {
+        if (is('r')) { pos++; return {op: 'r', a: root()}; }
+        let n = primary();
+        while (is('!')) { pos++; n = {op: '!', a: n}; }
+        return n;
+      }
+      function primary() {
+        const x = items[pos++];
+        if (!x) throw new Error('bad');
+        if (x.t === 'n') return {num: String(Number(x.s))};
+        if (x.v === '(') { const n = expr(); if (!is(')')) throw new Error('bad'); pos++; return n; }
+        throw new Error('bad');
+      }
+      const n = expr();
+      if (pos !== items.length) throw new Error('bad');
+      return n;
+    }
+
+    // flatten a chain of + and − (or × and ÷) into signed parts, then sort them
+    function chain(n, ops, sign, out) {
+      if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
+      else if (n.op === ops[1]) { chain(n.a, ops, sign, out); chain(n.b, ops, !sign, out); }
+      else out.push((sign ? '' : '~') + key(n));
+      return out;
+    }
+    function key(n) {
+      if (n.num != null) return n.num;
+      if (n.op === '+' || n.op === '-') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
+      if (n.op === '*' || n.op === '/') return '{' + chain(n, '*/', true, []).sort().join(',') + '}';
+      if (n.op === '^') return 'p(' + key(n.a) + ',' + key(n.b) + ')';
+      if (n.op === 'r') return 'r(' + key(n.a) + ')';
+      return 'f(' + key(n.a) + ')';
+    }
+
+    function canonical(tokens) {
+      try { return key(parse(tokens)); } catch { return null; }
+    }
+    return raw => raw ? canonical(tokensFrom(raw, S.digits) || []) : null;
+  })();
   const foundCache = {};
   function showFound(day, raw) {
     foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) $('cRareNum').textContent = Math.round(100 * f.found / f.solvers) + '%'; });
