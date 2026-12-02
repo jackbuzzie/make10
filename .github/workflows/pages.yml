@@ -31,3 +31,13 @@ jobs:
           path: .
       - id: deployment
         uses: actions/deploy-pages@v4
+      # tell Bing (IndexNow) about new pages straight away: yesterday's archive page on the nightly run
+      - name: IndexNow
+        continue-on-error: true
+        run: |
+          D=$(TZ=Australia/Sydney date -d yesterday +%F)
+          URLS='"https://make10game.com/","https://make10game.com/archive/"'
+          if [ "${{ github.event_name }}" = "schedule" ]; then URLS="$URLS,\"https://make10game.com/archive/$D/\""; fi
+          curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api.indexnow.org/indexnow -H 'Content-Type: application/json; charset=utf-8' \
+            -d "{\"host\":\"make10game.com\",\"key\":\"b4f0bd5dc5dfb8bf1b0b68002ea48513\",\"keyLocation\":\"https://make10game.com/b4f0bd5dc5dfb8bf1b0b68002ea48513.txt\",\"urlList\":[$URLS]}"
+
