@@ -1174,7 +1174,7 @@ if (typeof document !== 'undefined') (function () {
     const more = m && +m[1] >= 26 ? ' › View More' : '';
     if (/CriOS/.test(ua)) return 'Tap Chrome\'s Share button (in the address bar)' + more + ' › scroll down › Add to Home Screen';
     if (other) return 'In your browser\'s menu: Share' + more + ' › Add to Home Screen';
-    return more ? 'In Safari\'s menu (•••): Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
+    return more ? 'Tap the menu button next to Safari\'s address bar › Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
   }
   $('a2hsBtn').addEventListener('click', async () => {
     if (window.gcEvent) gcEvent('Home screen');
