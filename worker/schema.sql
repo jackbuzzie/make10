@@ -20,3 +20,6 @@ CREATE TABLE IF NOT EXISTS extra (
   PRIMARY KEY (day, device, canon)
 );
 CREATE INDEX IF NOT EXISTS extra_day_canon ON extra (day, canon);
+
+-- how far into the game the hint was used (ms), null if no hint
+ALTER TABLE results ADD COLUMN hint_ms INTEGER;

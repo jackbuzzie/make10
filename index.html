@@ -935,7 +935,7 @@ if (typeof document !== 'undefined') (function () {
   document.querySelectorAll('.hint-btn').forEach(b => b.addEventListener('click', () => {
     if (!S.active || !hintOff().length) return;
     if (S.hint) return toast('Hint already used');
-    S.hint = true; if (window.gcEvent) gcEvent('Hint ' + S.tab);
+    S.hint = true; S.hintAt = Date.now() - S.start; if (window.gcEvent) gcEvent('Hint ' + S.tab);
     if (timed()) saveProgress();
     renderHint();
   }));
@@ -1092,7 +1092,7 @@ if (typeof document !== 'undefined') (function () {
     // a day's carriage was swapped after you played it: start fresh
     return r && r.digits && S.digits.length && r.digits !== S.digits.join('') ? null : r;
   }
-  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null, hint: !!S.hint, digits: S.digits.join('')}); }
+  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null, hint: !!S.hint, hintAt: S.hintAt != null ? S.hintAt : null, digits: S.digits.join('')}); }
   function showDaily() {
     S.shareLevel = null;
     const arch = S.tab === 'archive';
@@ -1117,7 +1117,7 @@ if (typeof document !== 'undefined') (function () {
     S.tokens = []; S.cur = 0; feedback('');
     if (prog && prog.date === S.day && (!prog.digits || prog.digits === S.digits.join(''))) {
       // resume an in-progress run (refreshing doesn't reset the clock)
-      setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null; S.hint = !!prog.hint;
+      setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null; S.hint = !!prog.hint; S.hintAt = prog.hintAt != null ? prog.hintAt : null;
       beginDailyBoard();
     } else if (rec) {
       S.active = false; stopTimer(); S.base = null;
@@ -1144,7 +1144,7 @@ if (typeof document !== 'undefined') (function () {
     startTimer(); renderOptions(); renderExpr();
   }
   $('dailyStartBtn').addEventListener('click', () => {
-    S.start = Date.now(); S.tries = 0; S.hint = false; saveProgress(); beginDailyBoard();
+    S.start = Date.now(); S.tries = 0; S.hint = false; S.hintAt = null; saveProgress(); beginDailyBoard();
   });
   // confirm with a second tap (confirm() is blocked in some browsers)
   $('giveUpBtn').addEventListener('click', () => {
@@ -1212,8 +1212,9 @@ if (typeof document !== 'undefined') (function () {
     }
     const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
     if (S.hint) rec.hint = true;
+    if (S.hint && S.hintAt != null) rec.hintMs = S.hintAt; // how far in the hint was used (for stats)
     if (answer) rec.answer = answer;
-    if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = prev.sent; } // stats use the first solve of the day
+    if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = prev.sent; if (prev.hintMs != null) rec.hintMs = prev.hintMs; else delete rec.hintMs; } // stats use the first solve of the day
     else if (raw) rec.raw = raw;
     // Play again: each setting solved today is a share option, with the total clock time it was first solved at;
     // another answer on a setting already solved is added to that setting's answers (its time and the share stay)
@@ -1259,7 +1260,7 @@ if (typeof document !== 'undefined') (function () {
       day, device: deviceId(), solved: rec.solved,
       time: rec.solved ? first.time : rec.time, // gave up: how long they tried
       answer: rec.raw || null,
-      diff: first.diff, ops: first.ops, join: first.join})})
+      diff: first.diff, ops: first.ops, join: first.join, hint_ms: rec.hintMs != null ? rec.hintMs : null})})
       .then(r => r.json().then(j => {
         if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = 2; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying
         return r.ok ? j : null;
@@ -1451,13 +1452,13 @@ if (typeof document !== 'undefined') (function () {
   $('harderBtn').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec) return;
     if (!rec.solved) { // Play anyway (after giving up): the result stays as it is
-      S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0; S.hint = false;
+      S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0; S.hint = false; S.hintAt = null;
       S.tokens = []; S.cur = 0; feedback(''); beginDailyBoard();
       return;
     }
     S.base = cfg(rec);
     setCfg(rec); saveCfg();
-    S.start = Date.now() - (rec.total || Math.max(...levelsOf(rec).map(l => l.time))); S.tries = rec.tries || 0; S.hint = false;
+    S.start = Date.now() - (rec.total || Math.max(...levelsOf(rec).map(l => l.time))); S.tries = rec.tries || 0; S.hint = false; S.hintAt = null;
     S.tokens = []; S.cur = 0; feedback('');
     saveProgress(); beginDailyBoard();
   });
@@ -1469,7 +1470,7 @@ if (typeof document !== 'undefined') (function () {
     let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
     setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
-    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false;
+    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false; S.hintAt = null;
     $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
     $('revealBtn').textContent = 'Show answer';

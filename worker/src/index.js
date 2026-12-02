@@ -102,8 +102,11 @@ async function submit(req, env) {
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE day = ? AND ip = ?').bind(day, ip).first('n');
   if (n >= MAX_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
   // first finish of the day counts; later ones (Play again) go to /extra
-  const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now()).run();
+  // how far in the hint was used, if it was (for hint stats)
+  const h = b.hint_ms == null ? null : Math.round(Number(b.hint_ms));
+  const hintMs = h >= 0 && h < 864e5 ? h : null;
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created, hint_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now(), hintMs).run();
   if (ins.meta.changes) dayCache.delete(day);
   return json(req, await stats(env.DB, day, device));
 }
