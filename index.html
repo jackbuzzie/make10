@@ -1172,7 +1172,7 @@ if (typeof document !== 'undefined') (function () {
     const ua = navigator.userAgent, other = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
     const m = other ? ua.match(/OS (\d+)_/) : ua.match(/Version\/(\d+)/);
     const more = m && +m[1] >= 26 ? ' › View More' : '';
-    if (/CriOS/.test(ua)) return 'Tap Chrome\'s Share button (in the address bar)' + more + ' › Add to Home Screen';
+    if (/CriOS/.test(ua)) return 'Tap Chrome\'s Share button (in the address bar)' + more + ' › scroll down › Add to Home Screen';
     if (other) return 'In your browser\'s menu: Share' + more + ' › Add to Home Screen';
     return more ? 'In Safari\'s menu (•••): Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
   }
