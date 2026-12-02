@@ -2,6 +2,7 @@
 //   POST /result  {day, device, solved, time, answer, diff, ops, join}  -> stats
 //   GET  /stats?day=YYYY-MM-DD&device=ID                               -> stats
 //   POST /extra   {day, device, answer, diff, ops, join}                -> how many others found it
+//   POST /play    {device, digits, outcome, time, answer, diff, ops, join, start_cfg, hint_ms} -> {ok}  (unlimited plays)
 import {EPS, dailyDigits, evaluate} from './game.js';
 import {tokensFrom, canonical} from './canon.js';
 
@@ -154,6 +155,38 @@ async function found(req, env, url) {
   return json(req, {solvers: t.times.length, found: n});
 }
 
+// Unlimited: one row per carriage played, logged when it ends. outcome: solved | revealed (Show answer) |
+// skipped (New without solving) | left (switched tab or closed the page). time_ms: on screen, not counting hidden time.
+const OUTCOMES = new Set(['solved', 'revealed', 'skipped', 'left']);
+const MAX_PLAYS_PER_IP_PER_DAY = 3000;
+async function play(req, env) {
+  let b; try { b = await req.json(); } catch { return json(req, {error: 'bad json'}, 400); }
+  const {device, digits: ds, outcome} = b;
+  if (!DEVICE_RE.test(device || '') || !/^\d{4}$/.test(ds || '') || !OUTCOMES.has(outcome)) return json(req, {error: 'bad request'}, 400);
+  const time = Math.round(Number(b.time));
+  if (!(time >= 0 && time < 864e5)) return json(req, {error: 'bad time'}, 400);
+  const diff = b.diff === 'easy' ? 'easy' : 'hard', ops = b.ops === 'advanced' ? 'advanced' : 'simple', join = b.join === 'on' ? 'on' : 'off';
+  const startCfg = /^(easy|hard),(simple|advanced),(on|off)$/.test(b.start_cfg || '') ? b.start_cfg : null;
+  const h = b.hint_ms == null ? null : Math.round(Number(b.hint_ms)), hintMs = h >= 0 && h < 864e5 ? h : null;
+  const digits = [...ds].map(Number);
+  let canon = null, answer = null;
+  if (outcome === 'solved') {
+    const tokens = tokensFrom(b.answer, digits);
+    if (!tokens) return json(req, {error: 'bad answer'}, 400);
+    let r;
+    try { r = evaluate(tokens, digits, {adv: ops === 'advanced', join: join === 'on'}, diff === 'hard'); } catch { return json(req, {error: 'bad answer'}, 400); }
+    if (!r.complete || Math.abs(r.value - 10) > EPS || (diff === 'hard' && !r.ordered) || new Set(tokens.filter(x => x.t === 'd').map(x => x.i)).size !== 4)
+      return json(req, {error: 'that doesn\'t make 10'}, 400);
+    canon = canonical(tokens); answer = b.answer;
+  }
+  const day = sydney(new Date()), ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM plays WHERE day = ? AND ip = ?').bind(day, ip).first('n');
+  if (n >= MAX_PLAYS_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
+  await env.DB.prepare('INSERT INTO plays (day, device, digits, outcome, time_ms, canon, answer, diff, ops, join_, start_cfg, hint_ms, ip, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, ds, outcome, time, canon, answer, diff, ops, join, startCfg, hintMs, ip, Date.now()).run();
+  return json(req, {ok: true});
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -167,6 +200,7 @@ export default {
       }
       if (req.method === 'POST' && url.pathname === '/extra') return await extra(req, env);
       if (req.method === 'GET' && url.pathname === '/found') return await found(req, env, url);
+      if (req.method === 'POST' && url.pathname === '/play') return await play(req, env);
       return json(req, {error: 'not found'}, 404);
     } catch (e) {
       return json(req, {error: 'server error'}, 500);

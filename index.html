@@ -644,7 +644,7 @@ function randomDigits(rnd) { return Array.from({length: 4}, () => Math.floor(rnd
 // daily carriage: any number solvable in at least one mode
 const LOOSEST = {adv: true, join: true};
 // hand-picked carriages for particular days (everything else is generated)
-const PINNED = {'2026-12-02': [3, 2, 9, 5], '2026-12-03': [4, 6, 3, 4], '2026-12-04': [6, 7, 5, 3]};
+const PINNED = {'2026-12-02': [3, 2, 9, 5], '2026-12-03': [3, 4, 3, 4], '2026-12-04': [8, 2, 9, 4], '2026-12-05': [2, 2, 9, 4], '2026-12-06': [2, 7, 3, 9]};
 function dailyDigits(dateStr) {
   if (PINNED[dateStr]) return PINNED[dateStr].slice();
   const rnd = mulberry32(hashStr('make10:' + dateStr));
@@ -1548,13 +1548,32 @@ if (typeof document !== 'undefined') (function () {
   });
 
   // unlimited
+  // every unlimited carriage is logged when it ends (solved, Show answer, New without solving, or leaving),
+  // with how long it was on screen (time the page was hidden doesn't count), to rate difficulty from real play
+  let uPlay = null;
+  function uBegin() { uPlay = {digits: S.digits.join(''), start: Date.now(), hidden: 0, hiddenAt: document.hidden ? Date.now() : null, cfg: [S.diff, S.ops, S.join].join(',')}; }
+  function uLog(outcome, raw) {
+    if (!uPlay) return; const p = uPlay; uPlay = null;
+    const now = Date.now(), time = now - p.start - p.hidden - (p.hiddenAt ? now - p.hiddenAt : 0);
+    const body = JSON.stringify({device: deviceId(), digits: p.digits, outcome, time, answer: raw || null, diff: S.diff, ops: S.ops, join: S.join, start_cfg: p.cfg,
+      hint_ms: S.hint && S.hintAt != null ? S.hintAt : null});
+    try { fetch(API + '/play', {method: 'POST', headers: {'Content-Type': 'application/json'}, body, keepalive: true}).catch(() => {}); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!uPlay) return;
+    if (document.hidden) { if (!uPlay.hiddenAt) uPlay.hiddenAt = Date.now(); }
+    else if (uPlay.hiddenAt) { uPlay.hidden += Date.now() - uPlay.hiddenAt; uPlay.hiddenAt = null; }
+  });
+  window.addEventListener('pagehide', () => uLog('left'));
   let unlimitedRnd = Math.random;
   function newUnlimited() {
+    uLog('skipped');
     // any carriage that can be solved somehow; if your settings can't solve it, switch to the hardest that can
     let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
     setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
     S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false; S.hintAt = null;
+    S.start = Date.now(); uBegin();
     $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
     $('revealBtn').textContent = 'Show answer';
@@ -1587,6 +1606,7 @@ if (typeof document !== 'undefined') (function () {
   $('revealBtn').addEventListener('click', () => {
     if (!S.revealed) {
       S.answers = allAnswers(S.digits, S.m, S.hard); S.ansIdx = 0;
+      uLog('revealed');
       S.revealed = true; S.sessStreak = 0; S.active = false; renderUnlimitedStats(); renderExpr(); renderHint();
     } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
     const n = S.answers.length;
@@ -1622,6 +1642,7 @@ if (typeof document !== 'undefined') (function () {
       const answer = exprText(), raw = rawAnswer();
       setTimeout(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
     } else {
+      uLog('solved', rawAnswer());
       S.sessSolved++; S.sessStreak++;
       if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
       renderUnlimitedStats();
@@ -1632,6 +1653,7 @@ if (typeof document !== 'undefined') (function () {
 
   // tabs / help / countdown
   function setTab(t) {
+    if (S.tab === 'unlimited') uLog('left');
     if (timed() && S.active) { saveProgress(); stopTimer(); S.active = false; S.practice = false; } // the clock pauses until you come back
     S.tab = t;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));

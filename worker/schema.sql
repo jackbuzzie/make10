@@ -23,3 +23,21 @@ CREATE INDEX IF NOT EXISTS extra_day_canon ON extra (day, canon);
 
 -- how far into the game the hint was used (ms), null if no hint
 ALTER TABLE results ADD COLUMN hint_ms INTEGER;
+
+-- Unlimited: one row per carriage played, logged when it ends (see /play in src/index.js)
+CREATE TABLE IF NOT EXISTS plays (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  day       TEXT    NOT NULL,           -- Sydney date it was logged
+  device    TEXT    NOT NULL,
+  digits    TEXT    NOT NULL,           -- the carriage, e.g. 8294
+  outcome   TEXT    NOT NULL,           -- solved | revealed | skipped | left
+  time_ms   INTEGER,                    -- time on screen, not counting time the page was hidden
+  canon     TEXT, answer TEXT,          -- solved only
+  diff TEXT, ops TEXT, join_ TEXT,      -- settings when it ended
+  start_cfg TEXT,                       -- settings it started on, e.g. easy,simple,off
+  hint_ms   INTEGER,
+  ip        TEXT,
+  created   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS plays_digits ON plays (digits);
+CREATE INDEX IF NOT EXISTS plays_day_ip ON plays (day, ip);
