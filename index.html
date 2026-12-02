@@ -1173,7 +1173,7 @@ if (typeof document !== 'undefined') (function () {
     // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
     const inApp = /FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(navigator.userAgent);
     $('a2hsHow').textContent = inApp ? 'Open this page in ' + (ios ? 'Safari' : 'your browser') + ' first, then Add to Home Screen'
-      : ios ? 'In Safari\'s menu: Share › View More › Add to Home Screen' : 'Open your browser menu, then Add to Home screen';
+      : ios ? (/CriOS/.test(navigator.userAgent) ? 'Tap Chrome\'s Share button (in the address bar) › View More › Add to Home Screen' : /FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(navigator.userAgent) ? 'In your browser\'s menu: Share › View More › Add to Home Screen' : 'In Safari\'s menu: Share › View More › Add to Home Screen') : 'Open your browser menu, then Add to Home screen';
     $('a2hsHow').classList.remove('hidden-el');
   });
   // first ×: hidden for the rest of the day; after that, for a week
