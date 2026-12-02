@@ -138,6 +138,19 @@ async function extra(req, env) {
   return json(req, {others});
 }
 
+// share of the day's solvers who found an answer, as a first solve or with Play again
+//   GET /found?day=YYYY-MM-DD&answer=RAW  -> {solvers, found}
+async function found(req, env, url) {
+  const day = url.searchParams.get('day') || '', answer = url.searchParams.get('answer') || '';
+  if (!DAY_RE.test(day)) return json(req, {error: 'bad request'}, 400);
+  const tokens = tokensFrom(answer, dailyDigits(day));
+  const canon = tokens && canonical(tokens);
+  if (!canon) return json(req, {error: 'bad answer'}, 400);
+  const [t, n] = await Promise.all([dayTotals(env.DB, day),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?)').bind(day, canon, day, canon).first('n')]);
+  return json(req, {solvers: t.times.length, found: n});
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -150,6 +163,7 @@ export default {
         return json(req, await stats(env.DB, day, device));
       }
       if (req.method === 'POST' && url.pathname === '/extra') return await extra(req, env);
+      if (req.method === 'GET' && url.pathname === '/found') return await found(req, env, url);
       return json(req, {error: 'not found'}, 404);
     } catch (e) {
       return json(req, {error: 'server error'}, 500);

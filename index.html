@@ -1218,10 +1218,10 @@ if (typeof document !== 'undefined') (function () {
     // another answer on a setting already solved is added to that setting's answers (its time and the share stay)
     let note = '';
     if (solved && prev && prev.solved) {
-      const lv = levelsOf(prev).map(l => ({...l, answers: (l.answers || [l.answer]).filter(Boolean)}));
+      const lv = levelsOf(prev).map((l, i) => ({...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && prev.raw ? [prev.raw] : [])}));
       const same = lv.find(l => label(l) === label(rec));
-      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = 'New setting'; }
-      else if (!same.answers.includes(rec.answer)) { same.answers.push(rec.answer); S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
+      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], raws: [raw], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = 'New setting'; }
+      else if (!same.answers.includes(rec.answer)) { same.answers.push(rec.answer); same.raws[same.answers.length - 1] = raw; S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
       else { S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.indexOf(rec.answer); note = 'Already found'; }
       Object.assign(rec, {levels: lv, total: rec.time, time: lv[0].time, hint: lv[0].hint, answer: lv[0].answer});
       if (!lv[0].hint) delete rec.hint;
@@ -1238,6 +1238,7 @@ if (typeof document !== 'undefined') (function () {
     if (note === 'Already found' || !raw) return toast(note);
     fetch(API + '/extra', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), answer: raw, diff: c.diff, ops: c.ops, join: c.join})})
       .then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
+        delete foundCache[S.day + raw]; if (!$('community').classList.contains('hidden-el')) showFound(S.day, raw); // now counts this answer
         if (!a || a.others == null) return toast(note);
         toast(!a.others ? 'Nobody else has found this answer yet' : a.others + (a.others === 1 ? ' other player' : ' other players') + ' found this answer');
       });
@@ -1287,7 +1288,10 @@ if (typeof document !== 'undefined') (function () {
       $('cFastNum').textContent = (st.fasterThan == null ? '1st' : st.fasterThan + '%') + (hint ? '*' : '');
       $('cFast').title = hint ? '* with a hint' : '';
       $('cFastLbl').textContent = st.fasterThan == null ? 'To solve today' : 'Faster than';
-      $('cRareNum').textContent = st.answerShare + '%';
+      // the answer on show (Play again answers can be flipped through): share of today's solvers who found it
+      const raw = shownRaw(rec), day = S.day;
+      $('cRareNum').textContent = raw === rec.raw ? st.answerShare + '%' : '–';
+      if (raw && st.solved) showFound(day, raw);
     }
     $('cRateNum').textContent = st.solveRate == null ? '–' : st.solveRate + '%';
     $('cPlayers').textContent = st.players.toLocaleString() + (st.players === 1 ? ' player' : ' players');
@@ -1301,6 +1305,21 @@ if (typeof document !== 'undefined') (function () {
   function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer, ...(r.hint ? {hint: true} : {})}]; }
   // which solved setting the result card (answer + share text) is showing; defaults to the first solve
   function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel || 0, lv.length - 1)]; }
+  function shownRaw(rec) {
+    if (!rec || !rec.solved) return null;
+    const pick = pickedLevel(rec), raws = pick.raws || (!(S.shareLevel > 0) ? [rec.raw] : []);
+    return raws[Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1)] || null;
+  }
+  const foundCache = {};
+  function showFound(day, raw) {
+    foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) $('cRareNum').textContent = Math.round(100 * f.found / f.solvers) + '%'; });
+  }
+  function foundShare(day, raw) {
+    const k = day + raw;
+    if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw)).then(r => r.ok ? r.json() : null).catch(() => null)
+      .then(f => { if (!f) delete foundCache[k]; return f; });
+    return foundCache[k];
+  }
   function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
   // gave up: every answer, one at a time (tap for the next), like Show answer in unlimited
   function showGaveUpAnswer() {
