@@ -1166,6 +1166,16 @@ if (typeof document !== 'undefined') (function () {
     const hidden = installed || !phone || S.tab !== 'daily' || Date.now() < store.get('a2hsHideUntil', 0) || store.get('a2hsHideDay', '') === S.today;
     $('a2hs').classList.toggle('hidden-el', hidden); $('a2hsHow').classList.add('hidden-el');
   }
+  // iPhone steps by browser and iOS version (iOS 26 added "View More" to the share sheet). Safari 26 reports an old
+  // iOS version in its user agent, but its Version/ number matches iOS; other browsers report the real iOS version
+  function iosSteps() {
+    const ua = navigator.userAgent, other = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
+    const m = other ? ua.match(/OS (\d+)_/) : ua.match(/Version\/(\d+)/);
+    const more = m && +m[1] >= 26 ? ' › View More' : '';
+    if (/CriOS/.test(ua)) return 'Tap Chrome\'s Share button (in the address bar)' + more + ' › Add to Home Screen';
+    if (other) return 'In your browser\'s menu: Share' + more + ' › Add to Home Screen';
+    return more ? 'In Safari\'s menu (•••): Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
+  }
   $('a2hsBtn').addEventListener('click', async () => {
     if (window.gcEvent) gcEvent('Home screen');
     if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('a2hs').classList.add('hidden-el'); installEvt = null; return; }
@@ -1173,7 +1183,7 @@ if (typeof document !== 'undefined') (function () {
     // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
     const inApp = /FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(navigator.userAgent);
     $('a2hsHow').textContent = inApp ? 'Open this page in ' + (ios ? 'Safari' : 'your browser') + ' first, then Add to Home Screen'
-      : ios ? (/CriOS/.test(navigator.userAgent) ? 'Tap Chrome\'s Share button (in the address bar) › View More › Add to Home Screen' : /FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(navigator.userAgent) ? 'In your browser\'s menu: Share › View More › Add to Home Screen' : 'In Safari\'s menu: Share › View More › Add to Home Screen') : 'Open your browser menu, then Add to Home screen';
+      : ios ? iosSteps() : 'Open your browser menu, then Add to Home screen';
     $('a2hsHow').classList.remove('hidden-el');
   });
   // first ×: hidden for the rest of the day; after that, for a week
