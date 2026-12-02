@@ -302,7 +302,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="community hidden-el" id="community">
       <div class="stats c3">
         <div id="cFast"><div class="stat-num" id="cFastNum">–</div><div class="stat-label" id="cFastLbl">Faster than</div></div>
-        <div id="cRare"><div class="stat-num" id="cRareNum">–</div><div class="stat-label">Found your answer</div></div>
+        <div id="cRare"><div class="stat-num" id="cRareNum">–</div><div class="stat-label">Found this answer</div></div>
         <div><div class="stat-num" id="cRateNum">–</div><div class="stat-label" id="cRateLbl">Solved today</div></div>
       </div>
       <svg class="curve" id="cCurve" viewBox="0 0 240 56" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -1308,7 +1308,19 @@ if (typeof document !== 'undefined') (function () {
   function shownRaw(rec) {
     if (!rec || !rec.solved) return null;
     const pick = pickedLevel(rec), raws = pick.raws || (!(S.shareLevel > 0) ? [rec.raw] : []);
-    return raws[Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1)] || null;
+    const i = Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1);
+    return raws[i] || textToRaw(answersOf(pick, rec)[i]); // answers saved before raws were kept
+  }
+  // '9 − 5 + 3 × 2' back to tile positions, e.g. '2-3+0*1' (a repeated digit takes the next unused tile)
+  function textToRaw(text) {
+    if (!text) return null;
+    const op = {}; Object.keys(SYM).forEach(k => { op[SYM[k]] = k; });
+    const used = new Set(); let out = '';
+    for (const c of text.replace(/\s/g, '')) {
+      if (/\d/.test(c)) { const i = S.digits.findIndex((d, k) => String(d) === c && !used.has(k)); if (i < 0) return null; used.add(i); out += i; }
+      else if (op[c]) out += op[c]; else return null;
+    }
+    return out;
   }
   const foundCache = {};
   function showFound(day, raw) {
