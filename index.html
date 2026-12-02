@@ -236,7 +236,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
   .btn{height:42px;}
 }
 /* add to home screen: a quiet line under a finished daily, phones only */
-.a2hs{margin-top:12px;text-align:center;font-size:.85rem;color:var(--muted);}
+.a2hs{margin-top:12px;padding:6px 10px;border-radius:10px;background:var(--accent-soft);text-align:center;font-size:.85rem;color:var(--text);}
 .a2hs button{border:none;background:none;font:inherit;color:inherit;cursor:pointer;padding:4px 2px;}
 #a2hsBtn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
 .a2hs-x{margin-left:6px;opacity:.6;}
@@ -298,6 +298,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="diff-pill res-diff" id="resDiff"></div>
     <div class="result-sub" id="resSub"></div>
     <div class="solution hidden-el" id="resSolution"></div>
+    <div class="a2hs hidden-el" id="a2hs"><button type="button" id="a2hsBtn">Add make10 to your home screen</button><button type="button" class="a2hs-x" id="a2hsX" aria-label="Not now">×</button><div class="a2hs-how hidden-el" id="a2hsHow"></div></div>
     <div class="community hidden-el" id="community">
       <div class="stats c3">
         <div id="cFast"><div class="stat-num" id="cFastNum">–</div><div class="stat-label" id="cFastLbl">Faster than</div></div>
@@ -318,7 +319,6 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       <button class="btn btn-secondary" id="toUnlimitedBtn">Play unlimited</button>
       <button class="btn btn-secondary hidden-el" id="toArchiveBtn">All puzzles</button>
     </div>
-    <div class="a2hs hidden-el" id="a2hs"><button type="button" id="a2hsBtn">Add make10 to your home screen</button><button type="button" class="a2hs-x" id="a2hsX" aria-label="Not now">×</button><div class="a2hs-how hidden-el" id="a2hsHow"></div></div>
     <div class="divider"></div>
     <div class="stats">
       <div><div class="stat-num" data-stat="played">0</div><div class="stat-label">Played</div></div>
@@ -1163,7 +1163,7 @@ if (typeof document !== 'undefined') (function () {
   function renderA2hs() {
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
-    const hidden = installed || !phone || S.tab !== 'daily' || Date.now() < store.get('a2hsHideUntil', 0);
+    const hidden = installed || !phone || S.tab !== 'daily' || Date.now() < store.get('a2hsHideUntil', 0) || store.get('a2hsHideDay', '') === S.today;
     $('a2hs').classList.toggle('hidden-el', hidden); $('a2hsHow').classList.add('hidden-el');
   }
   $('a2hsBtn').addEventListener('click', async () => {
@@ -1173,10 +1173,15 @@ if (typeof document !== 'undefined') (function () {
     // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
     const inApp = /FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(navigator.userAgent);
     $('a2hsHow').textContent = inApp ? 'Open this page in ' + (ios ? 'Safari' : 'your browser') + ' first, then Add to Home Screen'
-      : ios ? 'Tap Share, then Add to Home Screen' : 'Open your browser menu, then Add to Home screen';
+      : ios ? 'In Safari\'s menu: Share › View More › Add to Home Screen' : 'Open your browser menu, then Add to Home screen';
     $('a2hsHow').classList.remove('hidden-el');
   });
-  $('a2hsX').addEventListener('click', () => { store.set('a2hsHideUntil', Date.now() + 7 * 864e5); $('a2hs').classList.add('hidden-el'); });
+  // first ×: hidden for the rest of the day; after that, for a week
+  $('a2hsX').addEventListener('click', () => {
+    const n = store.get('a2hsHides', 0) + 1; store.set('a2hsHides', n);
+    if (n === 1) store.set('a2hsHideDay', S.today); else store.set('a2hsHideUntil', Date.now() + 7 * 864e5);
+    $('a2hs').classList.add('hidden-el');
+  });
   function finishDaily(solved, elapsed, answer, raw) {
     S.shareLevel = null; S.ansIdx = 0; // a new result: show the first solve again
     if (!solved && (S.base || S.practice)) { // gave up on a Play again run: keep the earlier result
