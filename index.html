@@ -238,13 +238,13 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
   .key{height:clamp(40px,6.6vh,54px);}
   .btn{height:42px;}
 }
-/* add to home screen: a quiet line under Give up and under a finished daily, phones only */
+/* add to home screen: a quiet line under the play buttons and under a finished daily, phones only */
 .a2hs{margin-top:12px;padding:6px 10px;border-radius:10px;background:var(--accent-soft);text-align:center;font-size:.85rem;color:var(--text);}
 .a2hs button{border:none;background:none;font:inherit;color:inherit;cursor:pointer;padding:4px 2px;}
 .a2hs-btn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
 .a2hs-x{margin-left:6px;opacity:.6;}
 .a2hs-how{margin-top:4px;line-height:1.5;}
-#dailyBtns.hidden-el + .a2hs{display:none;}
+#unlimitedBtns.hidden-el + #dailyBtns.hidden-el + .a2hs{display:none;}
 #a2hsPlay{margin-top:0;}
 </style>
 </head>
@@ -1216,7 +1216,7 @@ if (typeof document !== 'undefined') (function () {
     resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
   });
   function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
-  // add to home screen, phones only (not once installed): under Give up while playing today's daily, and under its result.
+  // add to home screen, phones only (not once installed): under the buttons while playing (any tab), and under a daily's result.
   // each ×: first hides that one for the day, after that for a week; × on both on the same day hides both for a week
   let installEvt = null;
   const A2HS = ['a2hs', 'a2hsPlay'].map(id => $(id));
@@ -1229,7 +1229,7 @@ if (typeof document !== 'undefined') (function () {
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
     A2HS.forEach(el => {
-      const hidden = installed || !phone || S.tab !== 'daily' || Date.now() < store.get(a2Key(el, 'HideUntil'), 0) || store.get(a2Key(el, 'HideDay'), '') === S.today;
+      const hidden = installed || !phone || Date.now() < store.get(a2Key(el, 'HideUntil'), 0) || store.get(a2Key(el, 'HideDay'), '') === S.today;
       el.classList.toggle('hidden-el', hidden); el.querySelector('.a2hs-how').classList.add('hidden-el');
     });
   }
@@ -1710,7 +1710,7 @@ if (typeof document !== 'undefined') (function () {
     document.querySelector('.carriage-meta').classList.remove('hidden-el'); // shows the difficulty
     $('dailyStart').classList.add('hidden-el');
     $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
-    $('dailyBtns').classList.add('hidden-el');
+    $('dailyBtns').classList.add('hidden-el'); renderA2hs();
     $('board').classList.remove('hidden-el');
     $('unlimitedLine').classList.remove('hidden-el');
     $('unlimitedBtns').classList.remove('hidden-el');
