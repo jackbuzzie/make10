@@ -889,7 +889,11 @@ if (typeof document !== 'undefined') (function () {
           // solved with brackets filled in: show (and send) the finished sum
           if (Math.abs(r.value - 10) < EPS && S.active && bt !== S.tokens) { S.tokens = bt; S.cur = bt.length; return renderExpr(); }
           if (Math.abs(r.value - 10) < EPS) { p.classList.add('ten'); solved = S.active; }
-          else p.classList.add('miss');
+          else {
+            p.classList.add('miss');
+            const k = S.digits.join('') + ':' + bt.map(t => t.t === 'd' ? 'd' + t.i : t.v).join(''); // a finished sum that misses counts as a wrong try, once
+            if (S.active && S.lastMiss !== k) { S.lastMiss = k; S.tries++; if (timed()) saveProgress(); }
+          }
         }
       } catch (err) { /* incomplete; no preview */ }
     }
@@ -994,7 +998,8 @@ if (typeof document !== 'undefined') (function () {
     if (!r.complete) { bad('Use all four digits.'); return; }
     if (S.hard && !r.ordered) { bad('Hard: use the digits in order.'); return; }
     if (Math.abs(r.value - 10) > EPS) {
-      S.tries++; if (timed()) saveProgress();
+      const k = S.digits.join('') + ':' + bt.map(t => t.t === 'd' ? 'd' + t.i : t.v).join('');
+      if (S.lastMiss !== k) { S.lastMiss = k; S.tries++; if (timed()) saveProgress(); }
       const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
       bad('That makes ' + v + ', not 10.'); return;
     }
@@ -1425,14 +1430,14 @@ if (typeof document !== 'undefined') (function () {
     const others = levelsOf(rec).flatMap((l, li) => answersOf(l, rec).map((a, k) => ({raw: (l.raws || (li === 0 ? [rec.raw] : []))[k] || textToRaw(a)})));
     if (others.filter(o => canonKey(o.raw) === key).length > 1) toast('Same answer, reordered');
   }
-  const foundCache = {};
+  const foundCache = {}, foundNow = {}; // foundNow: the latest /found reply for each answer, for the share text
   function showFound(day, raw) {
     foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) $('cRareNum').textContent = Math.round(100 * f.found / f.solvers) + '%'; });
   }
   function foundShare(day, raw) {
     const k = day + raw;
     if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw)).then(r => r.ok ? r.json() : null).catch(() => null)
-      .then(f => { if (!f) delete foundCache[k]; return f; });
+      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); } return f; });
     return foundCache[k];
   }
   function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
@@ -1515,6 +1520,9 @@ if (typeof document !== 'undefined') (function () {
       const t = timeOf(pick, ai), key = keyOf(pick, pi, ai);
       if (t != null) { const ft = first.get(key); shareMs = ft; nth = [...first.values()].filter(x => x <= ft).length; }
     }
+    // a badge: the answer on show hasn't been found by anyone else today (once enough people have played)
+    const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
+    const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS);
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
@@ -1525,6 +1533,7 @@ if (typeof document !== 'undefined') (function () {
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
       ...(nth > 1 ? ['🔍 ' + ord(nth) + ' answer found'] : []),
+      ...(unique ? ['🦄 Nobody else found it'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }
