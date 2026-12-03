@@ -23,10 +23,11 @@ function parse(tokens) {
     return n;
   }
   function term() {
-    let n = power();
-    while (is('*') || is('/')) { const o = items[pos++].v; n = {op: o, a: n, b: power()}; }
+    let n = neg();
+    while (is('*') || is('/')) { const o = items[pos++].v; n = {op: o, a: n, b: neg()}; }
     return n;
   }
+  function neg() { if (is('-')) { pos++; return {op: 'neg', a: neg()}; } return power(); }
   function power() {
     const b = root();
     if (is('^')) { pos++; return {op: '^', a: b, b: power()}; }
@@ -52,14 +53,15 @@ function parse(tokens) {
 
 // flatten a chain of + and − (or × and ÷) into signed parts, then sort them
 function chain(n, ops, sign, out) {
-  if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
+  if (n.op === 'neg' && ops === '+-') chain(n.a, ops, !sign, out); // −x + 4 is the same answer as 4 − x
+  else if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
   else if (n.op === ops[1]) { chain(n.a, ops, sign, out); chain(n.b, ops, !sign, out); }
   else out.push((sign ? '' : '~') + key(n));
   return out;
 }
 function key(n) {
   if (n.num != null) return n.num;
-  if (n.op === '+' || n.op === '-') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
+  if (n.op === '+' || n.op === '-' || n.op === 'neg') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
   if (n.op === '*' || n.op === '/') return '{' + chain(n, '*/', true, []).sort().join(',') + '}';
   if (n.op === '^') return 'p(' + key(n.a) + ',' + key(n.b) + ')';
   if (n.op === 'r') return 'r(' + key(n.a) + ')';

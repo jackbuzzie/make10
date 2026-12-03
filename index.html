@@ -583,6 +583,11 @@ function solve(ds, mode, hard) {
 // tokens: {t:'d', i, v} digit tile, {t:'o', v} operator
 // brackets work like a calculator: any left open are closed at the end, and a ")" with no "(" before it
 // gets one added at the very start (so "7 − 4)! + 8 − 4" means "(7 − 4)! + 8 − 4")
+// a minus in front of a number (start, after "(" or another operator) is a negative sign: shown without spaces
+function isNegSign(tokens, k) {
+  const t = tokens[k], p = tokens[k - 1];
+  return t && t.t === 'o' && t.v === '-' && (!p || (p.t === 'o' && p.v !== ')' && p.v !== '!'));
+}
 function balanceBrackets(tokens) {
   let depth = 0, lead = 0;
   for (const t of tokens) {
@@ -630,13 +635,18 @@ function evaluate(tokens, digits, mode, hard) {
     return v;
   }
   function term() {
-    let v = power();
+    let v = neg();
     while (isOp(peek(), '*') || isOp(peek(), '/')) {
-      const o = take().v; const r = power();
+      const o = take().v; const r = neg();
       if (o === '/' && Math.abs(r) < EPS) throw new Error('Can\'t divide by zero');
       v = o === '*' ? v * r : v / r;
     }
     return v;
+  }
+  // a minus sign in front of a number or bracket: −3 + 4, (−3 + 4), 3 × −2 (as usual, −3^2 is −(3^2))
+  function neg() {
+    if (isOp(peek(), '-')) { take(); return -neg(); }
+    return power();
   }
   function power() {
     const b = root();
@@ -677,7 +687,6 @@ function evaluate(tokens, digits, mode, hard) {
       if (!isOp(take(), ')')) throw new Error('Missing a closing bracket');
       return v;
     }
-    if (x.v === '-') throw new Error('No negative signs: use − between two numbers');
     throw new Error('Unexpected ' + SYM[x.v]);
   }
   if (!items.length) throw new Error('Unfinished expression');
@@ -913,7 +922,7 @@ if (typeof document !== 'undefined') (function () {
       S.tokens.forEach((t, k) => {
         if (S.active && k === S.cur) out += '<span class="caret"></span>';
         const sym = t.t === 'd' ? String(t.v) : t.v === 'r' ? RAD : SYM[t.v];
-        const spaced = t.t === 'o' && '+-*/'.includes(t.v);
+        const spaced = t.t === 'o' && '+-*/'.includes(t.v) && !isNegSign(S.tokens, k);
         out += '<span class="tk" data-k="' + k + '">' + (spaced ? '&nbsp;' : '') + sym + (spaced ? '&nbsp;' : '') + '</span>';
       });
       e.innerHTML = out;
@@ -1393,10 +1402,11 @@ if (typeof document !== 'undefined') (function () {
         return n;
       }
       function term() {
-        let n = power();
-        while (is('*') || is('/')) { const o = items[pos++].v; n = {op: o, a: n, b: power()}; }
+        let n = neg();
+        while (is('*') || is('/')) { const o = items[pos++].v; n = {op: o, a: n, b: neg()}; }
         return n;
       }
+      function neg() { if (is('-')) { pos++; return {op: 'neg', a: neg()}; } return power(); }
       function power() {
         const b = root();
         if (is('^')) { pos++; return {op: '^', a: b, b: power()}; }
@@ -1422,14 +1432,15 @@ if (typeof document !== 'undefined') (function () {
 
     // flatten a chain of + and − (or × and ÷) into signed parts, then sort them
     function chain(n, ops, sign, out) {
-      if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
+      if (n.op === 'neg' && ops === '+-') chain(n.a, ops, !sign, out); // −x + 4 is the same answer as 4 − x
+      else if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
       else if (n.op === ops[1]) { chain(n.a, ops, sign, out); chain(n.b, ops, !sign, out); }
       else out.push((sign ? '' : '~') + key(n));
       return out;
     }
     function key(n) {
       if (n.num != null) return n.num;
-      if (n.op === '+' || n.op === '-') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
+      if (n.op === '+' || n.op === '-' || n.op === 'neg') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
       if (n.op === '*' || n.op === '/') return '{' + chain(n, '*/', true, []).sort().join(',') + '}';
       if (n.op === '^') return 'p(' + key(n.a) + ',' + key(n.b) + ')';
       if (n.op === 'r') return 'r(' + key(n.a) + ')';
@@ -1693,7 +1704,7 @@ if (typeof document !== 'undefined') (function () {
 
   // win
   function exprText() {
-    return S.tokens.map(t => t.t === 'd' ? String(t.v) : ('+-*/'.includes(t.v) ? ' ' + SYM[t.v] + ' ' : SYM[t.v])).join('');
+    return S.tokens.map((t, k) => t.t === 'd' ? String(t.v) : ('+-*/'.includes(t.v) && !isNegSign(S.tokens, k) ? ' ' + SYM[t.v] + ' ' : SYM[t.v])).join('');
   }
   function win() {
     S.active = false;
