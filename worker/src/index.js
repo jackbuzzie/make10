@@ -145,7 +145,7 @@ async function extra(req, env) {
 }
 
 // share of the day's solvers who found an answer, as a first solve or with Play again
-//   GET /found?day=YYYY-MM-DD&answer=RAW  -> {solvers, found}
+//   GET /found?day=YYYY-MM-DD&answer=RAW&device=ID  -> {solvers, found, first}
 async function found(req, env, url) {
   const day = url.searchParams.get('day') || '', answer = url.searchParams.get('answer') || '';
   if (!DAY_RE.test(day)) return json(req, {error: 'bad request'}, 400);
@@ -154,7 +154,15 @@ async function found(req, env, url) {
   if (!canon) return json(req, {error: 'bad answer'}, 400);
   const [t, n] = await Promise.all([dayTotals(env.DB, day),
     env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?)').bind(day, canon, day, canon).first('n')]);
-  return json(req, {solvers: t.times.length, found: n});
+  // found it first: the earliest of the devices that found it (first solve or Play again)
+  const device = url.searchParams.get('device') || '';
+  let first = false;
+  if (DEVICE_RE.test(device) && n > 1) {
+    const f = await env.DB.prepare('SELECT device FROM (SELECT device, created FROM results WHERE day = ? AND canon = ? UNION ALL SELECT device, created FROM extra WHERE day = ? AND canon = ?) ORDER BY created LIMIT 1')
+      .bind(day, canon, day, canon).first('device');
+    first = f === device;
+  }
+  return json(req, {solvers: t.times.length, found: n, first});
 }
 
 // Unlimited: one row per carriage played, logged when it ends. outcome: solved | revealed (Show answer) |

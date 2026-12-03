@@ -506,12 +506,53 @@ function allAnswers(ds, mode, hard, max = 12) {
   }
   const seen = new Set(), out = [];
   for (const s of raw.sort((a, b) => a.length - b.length)) {
+    const shape = answerShape(s); if (!shape) continue; // not a real answer (see answerShape)
     const key = [...s].sort().join('');
-    if (seen.has(key)) continue;
-    seen.add(key); out.push(s);
+    if (seen.has(key) || seen.has(shape)) continue;
+    seen.add(key); seen.add(shape); out.push(s);
     if (out.length >= max) break;
   }
   return out;
+}
+// The answer list (Show answer, hints, counts, "Found them all") keeps answers a person would find:
+// null for one that takes the square root of a square (√(x^2), √x × √x), goes through a step that isn't a whole
+// number or simple fraction (√3!), or a number over 150 ((3 × √4)! = 720); otherwise a key that's the same for
+// answers that only differ by × 1, ÷ 1 or ^ 1 ((3! + 4) × (4 − 3) and (3! + 4) ÷ (4 − 3) are one answer)
+function answerShape(s) {
+  let i = 0;
+  const nice = v => isFinite(v) && Math.abs(v) <= 150 && [1, 2, 3, 4, 5, 6, 8, 9, 10, 12].some(k => Math.abs(v * k - Math.round(v * k)) < 1e-9);
+  const node = (v, key, op, l, r) => { if (!nice(v)) throw 0; return {v, key, op, l, r}; };
+  const C = (o, a, b) => '(' + ((o === '+' || o === '*') && b < a ? b + o + a : a + o + b) + ')'; // + and × keys ignore order
+  const one = n => Math.abs(n.v - 1) < 1e-9;
+  function expr() { let l = term(); while (s[i] === '+' || s[i] === '-') { const o = s[i++], r = term(); l = node(o === '+' ? l.v + r.v : l.v - r.v, C(o, l.key, r.key)); } return l; }
+  function term() {
+    let l = power();
+    while (s[i] === '*' || s[i] === '/') {
+      const o = s[i++], r = power();
+      if (o === '/' && Math.abs(r.v) < 1e-9) throw 0;
+      const v = o === '*' ? l.v * r.v : l.v / r.v;
+      l = one(r) ? node(v, l.key) : o === '*' && one(l) ? node(v, r.key) : node(v, C(o, l.key, r.key), o, l, r);
+    }
+    return l;
+  }
+  function power() { const b = unary(); if (s[i] !== '^') return b; i++; const e = power(); const v = Math.pow(b.v, e.v); return one(e) ? node(v, b.key) : node(v, '(' + b.key + '^' + e.key + ')', '^', b, e); }
+  function unary() {
+    if (s[i] === '√') {
+      i++; const a = unary(), v = Math.sqrt(a.v);
+      if (a.op === '^' && Math.abs(a.r.v - 2) < 1e-9) throw 0; // √(x^2)
+      if (a.op === '*' && Math.abs(a.l.v - a.r.v) < 1e-9) throw 0; // √(x × x)
+      return node(v, 'r' + a.key);
+    }
+    let n = prim();
+    while (s[i] === '!') { i++; const r = Math.round(n.v); if (Math.abs(n.v - r) > 1e-9 || r < 0) throw 0; let f = 1; for (let k = 2; k <= r; k++) f *= k; n = node(f, 'f' + n.key); }
+    return n;
+  }
+  function prim() {
+    if (s[i] === '(') { i++; const v = expr(); i++; return v; }
+    let d = ''; while (/[0-9]/.test(s[i] || '')) d += s[i++];
+    if (!d) throw 0; return node(Number(d), d);
+  }
+  try { const r = expr(); return i === s.length ? r.key : null; } catch (e) { return null; }
 }
 function solveOrdered(ds, mode) {
   const direct = findTarget(ds, mode, 10);
@@ -1436,7 +1477,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function foundShare(day, raw) {
     const k = day + raw;
-    if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw)).then(r => r.ok ? r.json() : null).catch(() => null)
+    if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId()).then(r => r.ok ? r.json() : null).catch(() => null)
       .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); } return f; });
     return foundCache[k];
   }
@@ -1534,7 +1575,8 @@ if (typeof document !== 'undefined') (function () {
         allFound = all.size > 0 && [...all].every(k => upTo.has(k));
       }
     }
-    // a badge: the answer on show hasn't been found by anyone else today (once enough people have played)
+    // a badge: the answer on show hasn't been found by anyone else today (once enough people have played),
+    // or if others have found it since, you found it first
     const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
     const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS);
     return [
@@ -1547,7 +1589,7 @@ if (typeof document !== 'undefined') (function () {
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
       ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 ' + ord(nth) + ' answer found'] : []),
-      ...(unique ? ['🦄 Unique answer'] : []),
+      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 Found it first'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }
