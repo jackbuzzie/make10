@@ -537,6 +537,18 @@ function solve(ds, mode, hard) {
 }
 
 // tokens: {t:'d', i, v} digit tile, {t:'o', v} operator
+// brackets work like a calculator: any left open are closed at the end, and a ")" with no "(" before it
+// gets one added at the very start (so "7 − 4)! + 8 − 4" means "(7 − 4)! + 8 − 4")
+function balanceBrackets(tokens) {
+  let depth = 0, lead = 0;
+  for (const t of tokens) {
+    if (t.t !== 'o') continue;
+    if (t.v === '(') depth++;
+    else if (t.v === ')') { if (depth) depth--; else lead++; }
+  }
+  if (!lead && !depth) return tokens;
+  return [...Array(lead)].map(() => ({t: 'o', v: '('})).concat(tokens, [...Array(depth)].map(() => ({t: 'o', v: ')'})));
+}
 function evaluate(tokens, digits, mode, hard) {
   // merge adjacent digits into numbers
   const items = [];
@@ -869,10 +881,13 @@ if (typeof document !== 'undefined') (function () {
     let solved = false;
     if (S.tokens.length) {
       try {
-        const r = evaluate(S.tokens, S.digits, S.m, S.hard);
+        const bt = balanceBrackets(S.tokens);
+        const r = evaluate(bt, S.digits, S.m, S.hard);
         const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
         p.textContent = '= ' + v;
         if (r.complete && (!S.hard || r.ordered)) {
+          // solved with brackets filled in: show (and send) the finished sum
+          if (Math.abs(r.value - 10) < EPS && S.active && bt !== S.tokens) { S.tokens = bt; S.cur = bt.length; return renderExpr(); }
           if (Math.abs(r.value - 10) < EPS) { p.classList.add('ten'); solved = S.active; }
           else p.classList.add('miss');
         }
@@ -973,7 +988,8 @@ if (typeof document !== 'undefined') (function () {
   function submit() {
     if (!S.active) return;
     let r;
-    try { r = evaluate(S.tokens, S.digits, S.m, S.hard); }
+    const bt = balanceBrackets(S.tokens);
+    try { r = evaluate(bt, S.digits, S.m, S.hard); }
     catch (err) { bad(err.message); return; }
     if (!r.complete) { bad('Use all four digits.'); return; }
     if (S.hard && !r.ordered) { bad('Hard: use the digits in order.'); return; }
@@ -982,6 +998,7 @@ if (typeof document !== 'undefined') (function () {
       const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
       bad('That makes ' + v + ', not 10.'); return;
     }
+    if (bt !== S.tokens) { S.tokens = bt; S.cur = bt.length; renderExpr(); if (!S.active) return; }
     win();
   }
   function bad(msg) { const b = $('exprBox'); b.classList.remove('bad'); void b.offsetWidth; b.classList.add('bad'); feedback(msg, 'incorrect'); }
