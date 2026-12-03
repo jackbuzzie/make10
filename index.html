@@ -1565,6 +1565,8 @@ if (typeof document !== 'undefined') (function () {
     // or if others have found it since, you found it first
     const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
     const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS);
+    // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two)
+    const fancy = !!sr && (sr.match(/[\^r!]/g) || []).length >= 3;
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
@@ -1576,6 +1578,7 @@ if (typeof document !== 'undefined') (function () {
       ] : []),
       ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
       ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 Found it first'] : []),
+      ...(fancy ? ['🎩 Fancy answer'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }
