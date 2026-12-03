@@ -106,8 +106,9 @@ async function submit(req, env) {
   // how far in the hint was used, if it was (for hint stats)
   const h = b.hint_ms == null ? null : Math.round(Number(b.hint_ms));
   const hintMs = h >= 0 && h < 864e5 ? h : null;
-  const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created, hint_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now(), hintMs).run();
+  const tr = (b.tries == null ? NaN : Math.round(Number(b.tries))), tries = tr >= 0 && tr < 10000 ? tr : null; // wrong sums before solving
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created, hint_ms, tries) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now(), hintMs, tries).run();
   if (ins.meta.changes) dayCache.delete(day);
   return json(req, await stats(env.DB, day, device));
 }
@@ -135,8 +136,9 @@ async function extra(req, env) {
   const ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM extra WHERE day = ? AND ip = ?').bind(day, ip).first('n');
   if (n >= MAX_EXTRA_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
-  await env.DB.prepare('INSERT OR IGNORE INTO extra (day, device, canon, answer, diff, ops, join_, ip, created) VALUES (?,?,?,?,?,?,?,?,?)')
-    .bind(day, device, canon, b.answer, diff, ops, join, ip, Date.now()).run();
+  const t = b.time == null ? NaN : Math.round(Number(b.time)), time = t >= 0 && t < 864e5 ? t : null; // total clock time it was found
+  await env.DB.prepare('INSERT OR IGNORE INTO extra (day, device, canon, answer, diff, ops, join_, ip, created, time_ms) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, canon, b.answer, diff, ops, join, ip, Date.now(), time).run();
   const others = await env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?) WHERE device != ?')
     .bind(day, canon, day, canon, device).first('n');
   return json(req, {others});
@@ -182,8 +184,9 @@ async function play(req, env) {
   const day = sydney(new Date()), ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM plays WHERE day = ? AND ip = ?').bind(day, ip).first('n');
   if (n >= MAX_PLAYS_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
-  await env.DB.prepare('INSERT INTO plays (day, device, digits, outcome, time_ms, canon, answer, diff, ops, join_, start_cfg, hint_ms, ip, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(day, device, ds, outcome, time, canon, answer, diff, ops, join, startCfg, hintMs, ip, Date.now()).run();
+  const tr = (b.tries == null ? NaN : Math.round(Number(b.tries))), tries = tr >= 0 && tr < 10000 ? tr : null;
+  await env.DB.prepare('INSERT INTO plays (day, device, digits, outcome, time_ms, canon, answer, diff, ops, join_, start_cfg, hint_ms, ip, created, tries) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, ds, outcome, time, canon, answer, diff, ops, join, startCfg, hintMs, ip, Date.now(), tries).run();
   return json(req, {ok: true});
 }
 

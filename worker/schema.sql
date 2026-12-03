@@ -41,3 +41,8 @@ CREATE TABLE IF NOT EXISTS plays (
 );
 CREATE INDEX IF NOT EXISTS plays_digits ON plays (digits);
 CREATE INDEX IF NOT EXISTS plays_day_ip ON plays (day, ip);
+
+-- more timing data (2026-12-03): wrong sums before solving, and when each Play again answer was found
+ALTER TABLE results ADD COLUMN tries INTEGER;
+ALTER TABLE extra ADD COLUMN time_ms INTEGER;   -- total clock time when this answer was found
+ALTER TABLE plays ADD COLUMN tries INTEGER;

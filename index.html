@@ -1244,7 +1244,7 @@ if (typeof document !== 'undefined') (function () {
       const seen = key && lv.some(l => l.answers.some((a, k) => keyOf(l, k) === key));
       const idx = same ? same.answers.findIndex((a, k) => a === rec.answer || (key && keyOf(same, k) === key)) : -1;
       if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], raws: [raw], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = seen ? 'New setting | same answer, reordered' : 'New setting'; }
-      else if (idx < 0) { same.answers.push(rec.answer); same.raws[same.answers.length - 1] = raw; S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
+      else if (idx < 0) { same.answers.push(rec.answer); same.raws[same.answers.length - 1] = raw; (same.times = same.times || [])[same.answers.length - 1] = rec.time; /* clock time it was found */ S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
       else { S.shareLevel = lv.indexOf(same); S.ansIdx = idx; note = same.answers[idx] === rec.answer ? 'Already found' : 'Same answer, reordered'; }
       Object.assign(rec, {levels: lv, total: rec.time, time: lv[0].time, hint: lv[0].hint, answer: lv[0].answer});
       if (!lv[0].hint) delete rec.hint;
@@ -1259,7 +1259,7 @@ if (typeof document !== 'undefined') (function () {
   // Play again: save the new answer (not part of the first-solve stats) and say how many others found it
   function answerToast(note, raw, c) {
     if (note === 'Already found' || note.includes('reordered') || !raw) return toast(note);
-    fetch(API + '/extra', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), answer: raw, diff: c.diff, ops: c.ops, join: c.join})})
+    fetch(API + '/extra', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), answer: raw, diff: c.diff, ops: c.ops, join: c.join, time: c.total != null ? c.total : null})})
       .then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
         delete foundCache[S.day + raw]; if (!$('community').classList.contains('hidden-el')) showFound(S.day, raw); // now counts this answer
         if (!a || a.others == null) return toast(note);
@@ -1281,7 +1281,7 @@ if (typeof document !== 'undefined') (function () {
       day, device: deviceId(), solved: rec.solved,
       time: rec.solved ? first.time : rec.time, // gave up: how long they tried
       answer: rec.raw || null,
-      diff: first.diff, ops: first.ops, join: first.join, hint_ms: rec.hintMs != null ? rec.hintMs : null})})
+      diff: first.diff, ops: first.ops, join: first.join, hint_ms: rec.hintMs != null ? rec.hintMs : null, tries: rec.tries != null ? rec.tries : null})})
       .then(r => r.json().then(j => {
         if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = 2; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying
         return r.ok ? j : null;
@@ -1502,23 +1502,29 @@ if (typeof document !== 'undefined') (function () {
     const pick = lv ? pickedLevel(rec) : null;
     const top = cfg(pick || rec); // the level picked on the result card (hardest by default)
     const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
-    // different answers found today (Play again), on any setting; the same sum reordered counts once
-    const keys = new Set();
-    if (lv) lv.forEach((l, i) => (l.answers || [l.answer]).forEach((a, k) => {
-      const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || (a && textToRaw(a));
-      keys.add((raw && canonKey(raw)) || a);
-    }));
-    const found = keys.size;
+    // the answer on show: share the clock time it was found, and if it wasn't your first, which answer it was
+    // (counted across settings in the order found; the same sum reordered counts once)
+    const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+    let shareMs = pick && pick.time, nth = 0;
+    if (lv) {
+      const keyOf = (l, i, k) => { const a = answersOf(l, rec)[k], raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || (a && textToRaw(a)); return (raw && canonKey(raw)) || a; };
+      const timeOf = (l, k) => k === 0 ? l.time : (l.times && l.times[k]);
+      const first = new Map(); // answer -> earliest time found
+      lv.forEach((l, i) => answersOf(l, rec).forEach((a, k) => { const t = timeOf(l, k), key = keyOf(l, i, k); if (t != null && (!first.has(key) || t < first.get(key))) first.set(key, t); }));
+      const pi = Math.min(S.shareLevel || 0, lv.length - 1), ai = Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1);
+      const t = timeOf(pick, ai), key = keyOf(pick, pi, ai);
+      if (t != null) { const ft = first.get(key); shareMs = ft; nth = [...first.values()].filter(x => x <= ft).length; }
+    }
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
-      ...(rec.solved ? ['⏱️ ' + shareTime(pick.time)] : []),
+      ...(rec.solved ? ['⏱️ ' + shareTime(shareMs)] : []),
       ...(rec.solved ? [ // gave up: no settings
         top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
         top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
-      ...(found > 1 ? ['🔍 Found ' + found + ' answers'] : []),
+      ...(nth > 1 ? ['🔍 ' + ord(nth) + ' answer found'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }
@@ -1583,7 +1589,7 @@ if (typeof document !== 'undefined') (function () {
     if (!uPlay) return; const p = uPlay; uPlay = null;
     const now = Date.now(), time = now - p.start - p.hidden - (p.hiddenAt ? now - p.hiddenAt : 0);
     const body = JSON.stringify({device: deviceId(), digits: p.digits, outcome, time, answer: raw || null, diff: S.diff, ops: S.ops, join: S.join, start_cfg: p.cfg,
-      hint_ms: S.hint && S.hintAt != null ? S.hintAt : null});
+      hint_ms: S.hint && S.hintAt != null ? S.hintAt : null, tries: S.tries || 0});
     try { fetch(API + '/play', {method: 'POST', headers: {'Content-Type': 'application/json'}, body, keepalive: true}).catch(() => {}); } catch (e) {}
   }
   document.addEventListener('visibilitychange', () => {
@@ -1600,7 +1606,7 @@ if (typeof document !== 'undefined') (function () {
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
     setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
     S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false; S.hintAt = null;
-    S.start = Date.now(); uBegin();
+    S.start = Date.now(); S.tries = 0; uBegin();
     $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
     $('revealBtn').textContent = 'Show answer';
