@@ -1577,7 +1577,7 @@ if (typeof document !== 'undefined') (function () {
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
       ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
-      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 Found it first'] : []),
+      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []),
       ...(fancy ? ['🎩 Fancy answer'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
