@@ -3,6 +3,8 @@
 //   GET  /stats?day=YYYY-MM-DD&device=ID                               -> stats
 //   POST /extra   {day, device, answer, diff, ops, join}                -> how many others found it
 //   POST /play    {device, digits, outcome, time, answer, diff, ops, join, start_cfg, hint_ms} -> {ok}  (unlimited plays)
+//   POST /start   {day, device, pwa}                                    -> {ok}  (today's daily started)
+//   pwa: 1 when played from the home screen icon (on /result, /play and /start)
 import {EPS, dailyDigits, evaluate} from './game.js';
 import {tokensFrom, canonical} from './canon.js';
 
@@ -10,6 +12,7 @@ const ORIGINS = [/^https:\/\/(www\.)?make10game\.com$/, /^http:\/\/(localhost|12
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/, DEVICE_RE = /^[a-z0-9]{8,40}$/;
 const MAX_PER_IP_PER_DAY = 40;
 
+const pwaOf = b => b.pwa === 1 || b.pwa === true ? 1 : b.pwa === 0 || b.pwa === false ? 0 : null; // null: older page
 const sydney = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
 
 function cors(req) {
@@ -110,8 +113,8 @@ async function submit(req, env) {
   const h = b.hint_ms == null ? null : Math.round(Number(b.hint_ms));
   const hintMs = h >= 0 && h < 864e5 ? h : null;
   const tr = (b.tries == null ? NaN : Math.round(Number(b.tries))), tries = tr >= 0 && tr < 10000 ? tr : null; // wrong sums before solving
-  const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created, hint_ms, tries) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now(), hintMs, tries).run();
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO results (day, device, solved, time_ms, canon, answer, diff, ops, join_, ip, created, hint_ms, tries, pwa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, solved, time, canon, answer, diff, ops, join, ip, Date.now(), hintMs, tries, pwaOf(b)).run();
   if (ins.meta.changes) dayCache.delete(day);
   return json(req, await stats(env.DB, day, device));
 }
@@ -196,8 +199,22 @@ async function play(req, env) {
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM plays WHERE day = ? AND ip = ?').bind(day, ip).first('n');
   if (n >= MAX_PLAYS_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
   const tr = (b.tries == null ? NaN : Math.round(Number(b.tries))), tries = tr >= 0 && tr < 10000 ? tr : null;
-  await env.DB.prepare('INSERT INTO plays (day, device, digits, outcome, time_ms, canon, answer, diff, ops, join_, start_cfg, hint_ms, ip, created, tries) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(day, device, ds, outcome, time, canon, answer, diff, ops, join, startCfg, hintMs, ip, Date.now(), tries).run();
+  await env.DB.prepare('INSERT INTO plays (day, device, digits, outcome, time_ms, canon, answer, diff, ops, join_, start_cfg, hint_ms, ip, created, tries, pwa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(day, device, ds, outcome, time, canon, answer, diff, ops, join, startCfg, hintMs, ip, Date.now(), tries, pwaOf(b)).run();
+  return json(req, {ok: true});
+}
+
+// today's daily started (first Start per device and day), so unfinished dailies can be counted
+async function start(req, env) {
+  let b; try { b = await req.json(); } catch { return json(req, {error: 'bad json'}, 400); }
+  const {day, device} = b;
+  if (!DAY_RE.test(day || '') || !DEVICE_RE.test(device || '')) return json(req, {error: 'bad request'}, 400);
+  const now = new Date();
+  if (day !== sydney(now) && day !== sydney(new Date(now - 864e5))) return json(req, {error: 'that carriage has closed'}, 400);
+  const ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM starts WHERE day = ? AND ip = ?').bind(day, ip).first('n');
+  if (n >= MAX_PER_IP_PER_DAY) return json(req, {error: 'too many'}, 429);
+  await env.DB.prepare('INSERT OR IGNORE INTO starts (day, device, pwa, ip, created) VALUES (?,?,?,?,?)').bind(day, device, pwaOf(b), ip, Date.now()).run();
   return json(req, {ok: true});
 }
 
@@ -215,6 +232,7 @@ export default {
       if (req.method === 'POST' && url.pathname === '/extra') return await extra(req, env);
       if (req.method === 'GET' && url.pathname === '/found') return await found(req, env, url);
       if (req.method === 'POST' && url.pathname === '/play') return await play(req, env);
+      if (req.method === 'POST' && url.pathname === '/start') return await start(req, env);
       return json(req, {error: 'not found'}, 404);
     } catch (e) {
       return json(req, {error: 'server error'}, 500);

@@ -46,3 +46,12 @@ CREATE INDEX IF NOT EXISTS plays_day_ip ON plays (day, ip);
 ALTER TABLE results ADD COLUMN tries INTEGER;
 ALTER TABLE extra ADD COLUMN time_ms INTEGER;   -- total clock time when this answer was found
 ALTER TABLE plays ADD COLUMN tries INTEGER;
+
+-- home screen and unfinished dailies (2026-12-03): pwa = 1 when played from the home screen icon
+ALTER TABLE results ADD COLUMN pwa INTEGER;
+ALTER TABLE plays ADD COLUMN pwa INTEGER;
+CREATE TABLE IF NOT EXISTS starts (       -- today's daily started; no matching results row = left unfinished
+  day TEXT NOT NULL, device TEXT NOT NULL, pwa INTEGER, ip TEXT, created INTEGER NOT NULL,
+  PRIMARY KEY (day, device)
+);
+CREATE INDEX IF NOT EXISTS starts_day_ip ON starts (day, ip);

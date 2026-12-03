@@ -1206,6 +1206,8 @@ if (typeof document !== 'undefined') (function () {
   }
   $('dailyStartBtn').addEventListener('click', () => {
     S.start = Date.now(); S.tries = 0; S.hint = false; S.hintAt = null; saveProgress(); beginDailyBoard();
+    // today's daily started: logged so dailies left unfinished show up in the solve rate
+    if (S.tab === 'daily') try { fetch(API + '/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), pwa: pwa()}), keepalive: true}).catch(() => {}); } catch (e) {}
   });
   // confirm with a second tap (confirm() is blocked in some browsers)
   $('giveUpBtn').addEventListener('click', () => {
@@ -1324,6 +1326,8 @@ if (typeof document !== 'undefined') (function () {
   }
   // today's numbers from everyone (make10-stats worker on Cloudflare)
   const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://api.make10game.com';
+  // 1 when playing from the home screen icon
+  const pwa = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 1 : 0;
   function deviceId() {
     let id = store.get('device', null);
     if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, '').slice(0, 24); store.set('device', id); }
@@ -1337,7 +1341,7 @@ if (typeof document !== 'undefined') (function () {
       day, device: deviceId(), solved: rec.solved,
       time: rec.solved ? first.time : rec.time, // gave up: how long they tried
       answer: rec.raw || null,
-      diff: first.diff, ops: first.ops, join: first.join, hint_ms: rec.hintMs != null ? rec.hintMs : null, tries: rec.tries != null ? rec.tries : null})})
+      diff: first.diff, ops: first.ops, join: first.join, hint_ms: rec.hintMs != null ? rec.hintMs : null, tries: rec.tries != null ? rec.tries : null, pwa: pwa()})})
       .then(r => r.json().then(j => {
         if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = 2; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying
         return r.ok ? j : null;
@@ -1679,7 +1683,7 @@ if (typeof document !== 'undefined') (function () {
     if (!uPlay) return; const p = uPlay; uPlay = null;
     const now = Date.now(), time = now - p.start - p.hidden - (p.hiddenAt ? now - p.hiddenAt : 0);
     const body = JSON.stringify({device: deviceId(), digits: p.digits, outcome, time, answer: raw || null, diff: S.diff, ops: S.ops, join: S.join, start_cfg: p.cfg,
-      hint_ms: S.hint && S.hintAt != null ? S.hintAt : null, tries: S.tries || 0});
+      hint_ms: S.hint && S.hintAt != null ? S.hintAt : null, tries: S.tries || 0, pwa: pwa()});
     try { fetch(API + '/play', {method: 'POST', headers: {'Content-Type': 'application/json'}, body, keepalive: true}).catch(() => {}); } catch (e) {}
   }
   document.addEventListener('visibilitychange', () => {
