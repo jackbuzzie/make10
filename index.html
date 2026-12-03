@@ -1515,10 +1515,11 @@ if (typeof document !== 'undefined') (function () {
       const keyOf = (l, i, k) => { const a = answersOf(l, rec)[k], raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || (a && textToRaw(a)); return (raw && canonKey(raw)) || a; };
       const timeOf = (l, k) => k === 0 ? l.time : (l.times && l.times[k]);
       const first = new Map(); // answer -> earliest time found
-      lv.forEach((l, i) => answersOf(l, rec).forEach((a, k) => { const t = timeOf(l, k), key = keyOf(l, i, k); if (t != null && (!first.has(key) || t < first.get(key))) first.set(key, t); }));
+      // an answer saved before times were kept counts as found just after the one before it on that setting
+      lv.forEach((l, i) => { let prev = 0; answersOf(l, rec).forEach((a, k) => { const t0 = timeOf(l, k), t = t0 != null ? t0 : prev + 0.001, key = keyOf(l, i, k); prev = t; if (!first.has(key) || t < first.get(key)) first.set(key, t); }); });
       const pi = Math.min(S.shareLevel || 0, lv.length - 1), ai = Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1);
       const t = timeOf(pick, ai), key = keyOf(pick, pi, ai);
-      if (t != null) { const ft = first.get(key); shareMs = ft; nth = [...first.values()].filter(x => x <= ft).length; }
+      const ft = first.get(key); if (t != null) { shareMs = ft; nth = [...first.values()].filter(x => x <= ft).length; }
     }
     // a badge: the answer on show hasn't been found by anyone else today (once enough people have played)
     const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
@@ -1533,7 +1534,7 @@ if (typeof document !== 'undefined') (function () {
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
       ...(nth > 1 ? ['🔍 ' + ord(nth) + ' answer found'] : []),
-      ...(unique ? ['🦄 Nobody else found it'] : []),
+      ...(unique ? ['🦄 Unique answer'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }
