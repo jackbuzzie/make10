@@ -939,7 +939,9 @@ if (typeof document !== 'undefined') (function () {
             if (S.active && S.lastMiss !== k) { S.lastMiss = k; S.tries++; if (timed()) saveProgress(); }
           }
         }
-      } catch (err) { /* incomplete; no preview */ }
+      } catch (err) { // incomplete: no preview, but once all four digits are in, say what's wrong (e.g. a minus sign in front of a number)
+        if (S.tokens.filter(t => t.t === 'd').length === S.digits.length && err && err.message) { p.textContent = err.message; p.classList.add('miss'); }
+      }
     }
     $('exprBox').classList.remove('bad');
     if (S.active) $('exprBox').classList.remove('ok');
