@@ -242,7 +242,6 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 #a2hsBtn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
 .a2hs-x{margin-left:6px;opacity:.6;}
 .a2hs-how{margin-top:4px;line-height:1.5;}
-.hint-btn.used{opacity:.45;}
 </style>
 </head>
 <body>
@@ -354,11 +353,9 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="streak-line hidden-el" id="unlimitedLine"><span>Solved <b id="sessSolved">0</b></span><span>Streak <b id="sessStreak">0</b></span><span>Best <b id="bestStreak">0</b></span></div>
     <div class="row" id="unlimitedBtns">
       <button class="btn btn-secondary" id="skipBtn">New</button>
-      <button class="btn btn-secondary hint-btn" id="hintBtnU">Hint</button>
       <button class="btn btn-secondary" id="revealBtn">Show answer</button>
     </div>
     <div class="row hidden-el" id="dailyBtns">
-      <button class="btn btn-secondary hint-btn" id="hintBtnD">Hint</button>
       <button class="btn btn-secondary" id="giveUpBtn">Give up</button>
     </div>
   </div>
@@ -385,7 +382,6 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <p>Use all four digits to make 10.</p>
     <ul>
       <li>If a setting isn't greyed out, there's an answer for that combination.</li>
-      <li>If you're stuck, use a hint to show you which operators you don't need.</li>
     </ul>
     <h3>Mode</h3>
     <ul>
@@ -514,7 +510,7 @@ function allAnswers(ds, mode, hard, max = 12) {
   }
   return out;
 }
-// The answer list (Show answer, hints, counts, "Found them all") keeps answers a person would find:
+// The answer list (Show answer, counts, "Found them all") keeps answers a person would find:
 // null for one that takes the square root of a square (√(x^2), √x × √x), goes through a step that isn't a whole
 // number or simple fraction (√3!), or a number over 150 ((3 × √4)! = 720); otherwise a key that's the same for
 // answers that only differ by × 1, ÷ 1 or ^ 1 ((3! + 4) × (4 − 3) and (3! + 4) ÷ (4 − 3) are one answer)
@@ -967,38 +963,9 @@ if (typeof document !== 'undefined') (function () {
     else { S.tokens.splice(k, 1); S.cur = k; } // the next digit tapped fills this gap
     feedback(''); renderExpr();
   }
-  // hint: greys out operators you don't need (see hintOff); greyed out itself only if there's nothing to hide
-  const hintCache = {};
-  function hintOff() {
-    if (!S.digits.length) return [];
-    const key = S.digits.join('') + label(S);
-    if (!hintCache[key]) {
-      const ch = {'+': '+', '-': '-', '*': '*', '/': '/', '(': '(', '^': '^', '√': 'r', '!': '!'};
-      const opsIn = list => { const u = new Set(); list.forEach(a => { for (const c of a) if (ch[c]) u.add(ch[c]); }); return u; };
-      const avail = ['+', '-', '*', '/', '(', ...(S.m.adv ? ['^', 'r', '!'] : [])];
-      // 1. drop what no answer needs (on Advanced, if it can be done without ^ √ !, those go too)
-      const simple = S.m.adv ? allAnswers(S.digits, {adv: false, join: S.m.join}, S.hard, 999) : [];
-      const answers = simple.length ? simple : allAnswers(S.digits, S.m, S.hard, 999);
-      let off = avail.filter(k => !opsIn(answers).has(k));
-      // 2. nothing to drop: keep only what the simplest answer uses
-      if (!off.length && answers.length) off = avail.filter(k => !opsIn([answers[0]]).has(k));
-      hintCache[key] = off;
-    }
-    return hintCache[key];
-  }
-  function hinted(k) { return S.hint && hintOff().includes(k === ')' ? '(' : k); }
-  function renderHint() {
-    const off = hintOff();
-    document.querySelectorAll('.hint-btn').forEach(b => { b.disabled = !S.active || !off.length; b.classList.toggle('used', !!S.hint); });
-    document.querySelectorAll('#keys .key').forEach(b => { if (!b.classList.contains('fn')) b.disabled = hinted(b.dataset.k); });
-  }
-  document.querySelectorAll('.hint-btn').forEach(b => b.addEventListener('click', () => {
-    if (!S.active || !hintOff().length) return;
-    if (S.hint) return toast('Hint already used');
-    S.hint = true; S.hintAt = Date.now() - S.start; if (window.gcEvent) gcEvent('Hint ' + S.tab);
-    if (timed()) saveProgress();
-    renderHint();
-  }));
+  // the hint was dropped (Dec 2026, nobody used it); old results may still carry a hint flag
+  function hinted() { return false; }
+  function renderHint() {}
   // using Joining or an advanced operator turns that setting on (your result still only counts what your answer used)
   function autoOn(group, v, note) {
     const next = {...cfg(S), [group]: v};
