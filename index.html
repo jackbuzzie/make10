@@ -496,7 +496,7 @@ function findTarget(ds, mode, T, out) {
 function allAnswers(ds, mode, hard, max = 12) {
   const raw = [];
   for (const p of hard ? [ds] : permutations(ds)) {
-    if (raw.length >= 150) break;
+    if (raw.length >= 20000) break; // a safety stop only: a lower one cut off later digit orders, so some answers never showed
     findTarget(p, mode, 10, raw);
     if (mode.adv) { const h = []; findTarget(p, mode, 100, h); h.forEach(x => raw.push('√(' + x + ')')); }
   }
@@ -518,16 +518,23 @@ function answerShape(s) {
   let i = 0;
   const nice = v => isFinite(v) && Math.abs(v) <= 150 && [1, 2, 3, 4, 5, 6, 8, 9, 10, 12].some(k => Math.abs(v * k - Math.round(v * k)) < 1e-9);
   const node = (v, key, op, l, r) => { if (!nice(v)) throw 0; return {v, key, op, l, r}; };
-  const C = (o, a, b) => '(' + ((o === '+' || o === '*') && b < a ? b + o + a : a + o + b) + ')'; // + and × keys ignore order
+  // + − chains and × ÷ chains are keyed as a sorted list of signed terms, so regrouping or reordering
+  // doesn't make a new answer (4! − 3! − 4! ÷ 3 is the same as 4! − (3! + 4! ÷ 3))
+  const terms = (n, kind) => n.kind === kind ? n.terms : [(kind === 'a' ? '+' : '*') + n.key];
+  const flip = t => t.map(x => ({'+': '-', '-': '+', '*': '/', '/': '*'})[x[0]] + x.slice(1));
+  const chain = (v, kind, ts) => { const n = node(v, kind + '[' + ts.slice().sort().join(',') + ']'); n.kind = kind; n.terms = ts; return n; };
   const one = n => Math.abs(n.v - 1) < 1e-9;
-  function expr() { let l = term(); while (s[i] === '+' || s[i] === '-') { const o = s[i++], r = term(); l = node(o === '+' ? l.v + r.v : l.v - r.v, C(o, l.key, r.key)); } return l; }
+  function expr() { let l = term(); while (s[i] === '+' || s[i] === '-') { const o = s[i++], r = term(); const rt = terms(r, 'a'); l = chain(o === '+' ? l.v + r.v : l.v - r.v, 'a', terms(l, 'a').concat(o === '+' ? rt : flip(rt))); } return l; }
   function term() {
     let l = power();
     while (s[i] === '*' || s[i] === '/') {
       const o = s[i++], r = power();
       if (o === '/' && Math.abs(r.v) < 1e-9) throw 0;
       const v = o === '*' ? l.v * r.v : l.v / r.v;
-      l = one(r) ? node(v, l.key) : o === '*' && one(l) ? node(v, r.key) : node(v, C(o, l.key, r.key), o, l, r);
+      if (one(r)) { l = {...l, v}; continue; } // × 1, ÷ 1: same answer
+      if (o === '*' && one(l)) { l = r; continue; }
+      const rt = terms(r, 'm'), lt = terms(l, 'm');
+      const n = chain(v, 'm', lt.concat(o === '*' ? rt : flip(rt))); n.op = o; n.l = l; n.r = r; l = n;
     }
     return l;
   }
@@ -1525,7 +1532,6 @@ if (typeof document !== 'undefined') (function () {
     const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
     // the answer on show: share the clock time it was found, and if it wasn't your first, which answer it was
     // (counted across settings in the order found; the same sum reordered counts once)
-    const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
     let shareMs = pick && pick.time, nth = 0, allFound = false;
     if (lv) {
       const keyOf = (l, i, k) => { const a = answersOf(l, rec)[k], raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || (a && textToRaw(a)); return (raw && canonKey(raw)) || a; };
@@ -1555,7 +1561,7 @@ if (typeof document !== 'undefined') (function () {
         top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
-      ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 ' + ord(nth) + ' answer found'] : []),
+      ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
       ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 Found it first'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
