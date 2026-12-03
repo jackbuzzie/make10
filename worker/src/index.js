@@ -44,23 +44,26 @@ async function dayTotals(db, day) {
   return v;
 }
 
-// a readable bin width so the chart reads in round numbers
-const STEPS = [5, 10, 15, 20, 30, 60, 120, 300, 600].map(s => s * 1000);
 function histogram(times, mine) {
   const BINS = 12;
   const p90 = times[Math.min(times.length - 1, Math.floor(times.length * 0.9))] || 60000;
   const top = Math.max(p90, mine || 0);
-  const step = STEPS.find(s => s * BINS >= top) || STEPS[STEPS.length - 1];
+  // a bin width that makes the chart end just past the top time, so the slowest time sits in the last bin
+  // (whole-second bins up to a minute wide, then 5 s steps; at least 2 s)
+  const raw = top / BINS, unit = raw < 60000 ? 1000 : 5000;
+  const step = Math.max(2000, Math.ceil((raw + 1) / unit) * unit);
   const counts = new Array(BINS).fill(0);
   for (const t of times) counts[Math.min(BINS - 1, Math.floor(t / step))]++;
   return {step, counts, mine: mine != null ? Math.min(BINS - 1, Math.floor(mine / step)) : null};
 }
 
 async function stats(db, day, device) {
-  const [t, me] = await Promise.all([
+  let [t, me] = await Promise.all([
     dayTotals(db, day),
     db.prepare('SELECT solved, time_ms, canon FROM results WHERE day = ? AND device = ?').bind(day, device).first(),
   ]);
+  // a fresh result can miss the briefly cached day totals: count it in so your own bar isn't empty
+  if (me && me.solved && !t.times.includes(me.time_ms)) t = {...t, players: t.players + 1, times: [...t.times, me.time_ms].sort((a, b) => a - b)};
   const solvers = t.times.length;
   const out = {day, players: t.players, solved: solvers, solveRate: t.players ? Math.round(100 * solvers / t.players) : null, histogram: histogram(t.times, me && me.solved ? me.time_ms : null)};
   if (me && me.solved) {
