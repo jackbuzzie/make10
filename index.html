@@ -1501,6 +1501,14 @@ if (typeof document !== 'undefined') (function () {
   }
   // '1m 20s' rather than '1:20' so phones don't read it as a time of day
   function shareTime(ms) { const t = Math.floor(ms / 1000), m = Math.floor(t / 60), x = t % 60; return m ? m + 'm ' + x + 's' : x + 's'; }
+  // every answer the game knows for today's carriage, on any setting (the list Show answer goes through), as answer keys
+  const allKeysCache = {};
+  function allAnswerKeys() {
+    const d = S.digits.join('');
+    if (!allKeysCache[d]) allKeysCache[d] = new Set(allAnswers(S.digits, {adv: true, join: true}, false, 999)
+      .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
+    return allKeysCache[d];
+  }
   function shareText(withLink = true) {
     const rec = dailyRecord(); if (!rec) return '';
     const lv = rec.solved ? levelsOf(rec) : null;
@@ -1510,7 +1518,7 @@ if (typeof document !== 'undefined') (function () {
     // the answer on show: share the clock time it was found, and if it wasn't your first, which answer it was
     // (counted across settings in the order found; the same sum reordered counts once)
     const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-    let shareMs = pick && pick.time, nth = 0;
+    let shareMs = pick && pick.time, nth = 0, allFound = false;
     if (lv) {
       const keyOf = (l, i, k) => { const a = answersOf(l, rec)[k], raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || (a && textToRaw(a)); return (raw && canonKey(raw)) || a; };
       const timeOf = (l, k) => k === 0 ? l.time : (l.times && l.times[k]);
@@ -1519,7 +1527,12 @@ if (typeof document !== 'undefined') (function () {
       lv.forEach((l, i) => { let prev = 0; answersOf(l, rec).forEach((a, k) => { const t0 = timeOf(l, k), t = t0 != null ? t0 : prev + 0.001, key = keyOf(l, i, k); prev = t; if (!first.has(key) || t < first.get(key)) first.set(key, t); }); });
       const pi = Math.min(S.shareLevel || 0, lv.length - 1), ai = Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1);
       const t = timeOf(pick, ai), key = keyOf(pick, pi, ai);
-      const ft = first.get(key); if (t != null) { shareMs = ft; nth = [...first.values()].filter(x => x <= ft).length; }
+      const ft = first.get(key); if (t != null) {
+        shareMs = ft; nth = [...first.values()].filter(x => x <= ft).length;
+        // every answer the game knows for this carriage (any setting) found by then: that replaces the count
+        const all = allAnswerKeys(), upTo = new Set([...first].filter(([k, x]) => x <= ft).map(([k]) => k));
+        allFound = all.size > 0 && [...all].every(k => upTo.has(k));
+      }
     }
     // a badge: the answer on show hasn't been found by anyone else today (once enough people have played)
     const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
@@ -1533,7 +1546,7 @@ if (typeof document !== 'undefined') (function () {
         top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
-      ...(nth > 1 ? ['🔍 ' + ord(nth) + ' answer found'] : []),
+      ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 ' + ord(nth) + ' answer found'] : []),
       ...(unique ? ['🦄 Unique answer'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
