@@ -1502,6 +1502,13 @@ if (typeof document !== 'undefined') (function () {
     const pick = lv ? pickedLevel(rec) : null;
     const top = cfg(pick || rec); // the level picked on the result card (hardest by default)
     const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
+    // different answers found today (Play again), on any setting; the same sum reordered counts once
+    const keys = new Set();
+    if (lv) lv.forEach((l, i) => (l.answers || [l.answer]).forEach((a, k) => {
+      const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || (a && textToRaw(a));
+      keys.add((raw && canonKey(raw)) || a);
+    }));
+    const found = keys.size;
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
@@ -1511,6 +1518,7 @@ if (typeof document !== 'undefined') (function () {
         top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
+      ...(found > 1 ? ['🔍 Found ' + found + ' answers'] : []),
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }
@@ -1535,7 +1543,9 @@ if (typeof document !== 'undefined') (function () {
   }
   $('resSub').addEventListener('click', e => {
     const b = e.target.closest('.res-level'); if (!b) return;
-    S.shareLevel = +b.dataset.lv; S.ansIdx = 0; const rec = dailyRecord(); showResult(rec); reorderedNote(rec);
+    const rec = dailyRecord(), lv = +b.dataset.lv;
+    if (rec && lv === Math.min(S.shareLevel || 0, levelsOf(rec).length - 1)) { $('resSolution').click(); return; } // the picked setting again: next answer
+    S.shareLevel = lv; S.ansIdx = 0; showResult(rec); reorderedNote(rec);
   });
   $('copyBtn').addEventListener('click', copyResult);
   // opens the phone's share menu (also on computers whose browser has one)
