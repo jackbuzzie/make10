@@ -318,10 +318,12 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       <button class="btn btn-primary" id="copyBtn">Copy</button>
       <button class="btn btn-primary hidden-el" id="shareBtn">Share</button>
     </div>
-    <div class="row" style="margin-top:10px">
+    <div class="row" style="margin-top:10px" id="againRow">
       <button class="btn btn-secondary" id="harderBtn">Play again</button>
-      <button class="btn btn-secondary" id="toUnlimitedBtn">Play unlimited</button>
-      <button class="btn btn-secondary hidden-el" id="toArchiveBtn">All puzzles</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn btn-secondary" id="toUnlimitedBtn">Unlimited</button>
+      <button class="btn btn-secondary" id="toArchiveBtn">Archive</button>
     </div>
     <div class="divider"></div>
     <div class="stats">
@@ -1509,8 +1511,6 @@ if (typeof document !== 'undefined') (function () {
     renderA2hs();
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
     $('harderBtn').textContent = rec.solved ? 'Play again' : 'Play anyway';
-    $('toUnlimitedBtn').classList.toggle('hidden-el', S.tab === 'archive');
-    $('toArchiveBtn').classList.toggle('hidden-el', S.tab !== 'archive');
     $('shareBox').classList.add('hidden-el');
     $('shareBtn').classList.toggle('hidden-el', !navigator.share);
     const modeTxt = label(rec);
@@ -1651,6 +1651,8 @@ if (typeof document !== 'undefined') (function () {
     try { await navigator.share({text: shareText(false), url: 'https://make10game.com'}); }
     catch (e) { if (!e || e.name !== 'AbortError') copyResult(); }
   });
+  // no Share button (most computers): Play again sits next to Copy instead of on its own row
+  if (!navigator.share) { $('copyBtn').parentNode.appendChild($('harderBtn')); $('againRow').remove(); }
   $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
   $('toArchiveBtn').addEventListener('click', () => setTab('archive'));
   // Play again: same carriage and settings, any setting allowed; the clock carries on from your total time
