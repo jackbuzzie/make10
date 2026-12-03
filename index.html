@@ -238,12 +238,14 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
   .key{height:clamp(40px,6.6vh,54px);}
   .btn{height:42px;}
 }
-/* add to home screen: a quiet line under a finished daily, phones only */
+/* add to home screen: a quiet line under Give up and under a finished daily, phones only */
 .a2hs{margin-top:12px;padding:6px 10px;border-radius:10px;background:var(--accent-soft);text-align:center;font-size:.85rem;color:var(--text);}
 .a2hs button{border:none;background:none;font:inherit;color:inherit;cursor:pointer;padding:4px 2px;}
-#a2hsBtn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
+.a2hs-btn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
 .a2hs-x{margin-left:6px;opacity:.6;}
 .a2hs-how{margin-top:4px;line-height:1.5;}
+#dailyBtns.hidden-el + .a2hs{display:none;}
+#a2hsPlay{margin-top:0;}
 </style>
 </head>
 <body>
@@ -300,7 +302,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="diff-pill res-diff" id="resDiff"></div>
     <div class="result-sub" id="resSub"></div>
     <div class="solution hidden-el" id="resSolution"></div>
-    <div class="a2hs hidden-el" id="a2hs"><button type="button" id="a2hsBtn">Add make10 to your home screen</button><button type="button" class="a2hs-x" id="a2hsX" aria-label="Not now">×</button><div class="a2hs-how hidden-el" id="a2hsHow"></div></div>
+    <div class="a2hs hidden-el" id="a2hs" data-k="res"><button type="button" class="a2hs-btn" id="a2hsBtn">Add make10 to your home screen</button><button type="button" class="a2hs-x" aria-label="Not now">×</button><div class="a2hs-how hidden-el"></div></div>
     <div class="community hidden-el" id="community">
       <div class="stats c3">
         <div id="cFast"><div class="stat-num" id="cFastNum">–</div><div class="stat-label" id="cFastLbl">Faster than</div></div>
@@ -360,6 +362,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="row hidden-el" id="dailyBtns">
       <button class="btn btn-secondary" id="giveUpBtn">Give up</button>
     </div>
+    <div class="a2hs hidden-el" id="a2hsPlay" data-k="play"><button type="button" class="a2hs-btn">Add make10 to your home screen</button><button type="button" class="a2hs-x" aria-label="Not now">×</button><div class="a2hs-how hidden-el"></div></div>
   </div>
 
 </main>
@@ -1196,7 +1199,7 @@ if (typeof document !== 'undefined') (function () {
     $('dailyStart').classList.add('hidden-el');
     $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
     $('board').classList.remove('hidden-el');
-    $('dailyBtns').classList.remove('hidden-el');
+    $('dailyBtns').classList.remove('hidden-el'); renderA2hs();
     startTimer(); renderOptions(); renderExpr();
   }
   $('dailyStartBtn').addEventListener('click', () => {
@@ -1213,15 +1216,22 @@ if (typeof document !== 'undefined') (function () {
     resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
   });
   function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
-  // add to home screen: offered under every finished daily on phones (not once installed); × hides it for a week
+  // add to home screen, phones only (not once installed): under Give up while playing today's daily, and under its result.
+  // each ×: first hides that one for the day, after that for a week; × on both on the same day hides both for a week
   let installEvt = null;
+  const A2HS = ['a2hs', 'a2hsPlay'].map(id => $(id));
+  // the result one keeps its original keys so earlier ×s still count
+  const a2Key = (el, k) => el.dataset.k === 'res' ? 'a2hs' + k : 'a2hsPlay' + k;
+  const a2hideAll = () => A2HS.forEach(el => el.classList.add('hidden-el'));
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
-  addEventListener('appinstalled', () => { installEvt = null; $('a2hs').classList.add('hidden-el'); });
+  addEventListener('appinstalled', () => { installEvt = null; a2hideAll(); });
   function renderA2hs() {
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
-    const hidden = installed || !phone || S.tab !== 'daily' || Date.now() < store.get('a2hsHideUntil', 0) || store.get('a2hsHideDay', '') === S.today;
-    $('a2hs').classList.toggle('hidden-el', hidden); $('a2hsHow').classList.add('hidden-el');
+    A2HS.forEach(el => {
+      const hidden = installed || !phone || S.tab !== 'daily' || Date.now() < store.get(a2Key(el, 'HideUntil'), 0) || store.get(a2Key(el, 'HideDay'), '') === S.today;
+      el.classList.toggle('hidden-el', hidden); el.querySelector('.a2hs-how').classList.add('hidden-el');
+    });
   }
   // iPhone steps by browser and iOS version (iOS 26 added "View More" to the share sheet). Safari 26 reports an old
   // iOS version in its user agent, but its Version/ number matches iOS; other browsers report the real iOS version
@@ -1233,21 +1243,26 @@ if (typeof document !== 'undefined') (function () {
     if (other) return 'In your browser\'s menu: Share' + more + ' › Add to Home Screen';
     return more ? 'Tap the menu button next to Safari\'s address bar › Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
   }
-  $('a2hsBtn').addEventListener('click', async () => {
-    if (window.gcEvent) gcEvent('Home screen');
-    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('a2hs').classList.add('hidden-el'); installEvt = null; return; }
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
-    const inApp = /FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(navigator.userAgent);
-    $('a2hsHow').textContent = inApp ? 'Open this page in ' + (ios ? 'Safari' : 'your browser') + ' first, then Add to Home Screen'
-      : ios ? iosSteps() : 'Open your browser menu, then Add to Home screen';
-    $('a2hsHow').classList.remove('hidden-el');
-  });
-  // first ×: hidden for the rest of the day; after that, for a week
-  $('a2hsX').addEventListener('click', () => {
-    const n = store.get('a2hsHides', 0) + 1; store.set('a2hsHides', n);
-    if (n === 1) store.set('a2hsHideDay', S.today); else store.set('a2hsHideUntil', Date.now() + 7 * 864e5);
-    $('a2hs').classList.add('hidden-el');
+  A2HS.forEach(el => {
+    const how = el.querySelector('.a2hs-how');
+    el.querySelector('.a2hs-btn').addEventListener('click', async () => {
+      if (window.gcEvent) gcEvent(el.dataset.k === 'play' ? 'Home screen (playing)' : 'Home screen');
+      if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') a2hideAll(); installEvt = null; return; }
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
+      const inApp = /FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(navigator.userAgent);
+      how.textContent = inApp ? 'Open this page in ' + (ios ? 'Safari' : 'your browser') + ' first, then Add to Home Screen'
+        : ios ? iosSteps() : 'Open your browser menu, then Add to Home screen';
+      how.classList.remove('hidden-el');
+    });
+    el.querySelector('.a2hs-x').addEventListener('click', () => {
+      const n = store.get(a2Key(el, 'Hides'), 0) + 1; store.set(a2Key(el, 'Hides'), n);
+      if (n === 1) store.set(a2Key(el, 'HideDay'), S.today); else store.set(a2Key(el, 'HideUntil'), Date.now() + 7 * 864e5);
+      store.set(a2Key(el, 'XDay'), S.today);
+      const other = A2HS.find(o => o !== el);
+      if (store.get(a2Key(other, 'XDay'), '') === S.today) { const t = Date.now() + 7 * 864e5; A2HS.forEach(o => store.set(a2Key(o, 'HideUntil'), t)); a2hideAll(); }
+      el.classList.add('hidden-el');
+    });
   });
   function finishDaily(solved, elapsed, answer, raw) {
     S.shareLevel = null; S.ansIdx = 0; // a new result: show the first solve again
