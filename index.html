@@ -1202,7 +1202,7 @@ if (typeof document !== 'undefined') (function () {
     $('dailyStart').classList.add('hidden-el');
     $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
     $('board').classList.remove('hidden-el');
-    $('dailyBtns').classList.remove('hidden-el'); renderA2hs();
+    $('dailyBtns').classList.remove('hidden-el'); renderA2hs(); resetGiveUp();
     startTimer(); renderOptions(); renderExpr();
   }
   $('dailyStartBtn').addEventListener('click', () => {
@@ -1211,8 +1211,11 @@ if (typeof document !== 'undefined') (function () {
     if (S.tab === 'daily') try { fetch(API + '/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), pwa: pwa()}), keepalive: true}).catch(() => {}); } catch (e) {}
   });
   // confirm with a second tap (confirm() is blocked in some browsers)
+  // on a Play again run (today's result already in) it's View results instead: one tap, back to the result
+  const replaying = () => !!(S.base || S.practice);
   $('giveUpBtn').addEventListener('click', () => {
     const b = $('giveUpBtn');
+    if (replaying()) { resetGiveUp(); if (window.gcEvent) gcEvent('View results'); finishDaily(false); return; }
     if (!b.classList.contains('confirm')) {
       b.classList.add('confirm'); b.textContent = TAP + ' again to give up';
       clearTimeout(b._t); b._t = setTimeout(resetGiveUp, 3000);
@@ -1220,7 +1223,7 @@ if (typeof document !== 'undefined') (function () {
     }
     resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
   });
-  function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = 'Give up'; }
+  function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = replaying() ? 'View results' : 'Give up'; }
   // add to home screen, phones only (not once installed): under the buttons while playing (any tab), and under a daily's result.
   // each ×: first hides that one for the day, after that for a week; × on both on the same day hides both for a week
   let installEvt = null;
