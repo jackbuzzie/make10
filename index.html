@@ -294,6 +294,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="diff-pill" id="dailyDiff"></div>
     <div class="digits"><div class="digit blank"></div><div class="digit blank"></div><div class="digit blank"></div><div class="digit blank"></div></div>
     <button class="btn btn-primary" id="dailyStartBtn">Start</button>
+    <div class="a2hs hidden-el" id="a2hsStart" data-k="start"><button type="button" class="a2hs-btn">Add make10 to your home screen</button><button type="button" class="a2hs-x" aria-label="Not now">×</button><div class="a2hs-how hidden-el"></div></div>
   </div>
 
   <!-- Daily: result -->
@@ -1193,7 +1194,7 @@ if (typeof document !== 'undefined') (function () {
       setCfg(dailyStart(S.digits));
       $('dailyStart').classList.remove('hidden-el');
       $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
-      $('board').classList.add('hidden-el');
+      $('board').classList.add('hidden-el'); renderA2hs();
     }
     renderOptions(); renderStats();
   }
@@ -1224,12 +1225,12 @@ if (typeof document !== 'undefined') (function () {
     resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
   });
   function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = replaying() ? 'View results' : 'Give up'; }
-  // add to home screen, phones only (not once installed): under the buttons while playing (any tab), and under a daily's result.
-  // each ×: first hides that one for the day, after that for a week; × on both on the same day hides both for a week
+  // add to home screen, phones only (not once installed): under Start, under the buttons while playing (any tab), and under a daily's result.
+  // each ×: first hides that one for the day, after that for a week; × on two of them on the same day hides them all for a week
   let installEvt = null;
-  const A2HS = ['a2hs', 'a2hsPlay'].map(id => $(id));
+  const A2HS = ['a2hs', 'a2hsPlay', 'a2hsStart'].map(id => $(id));
   // the result one keeps its original keys so earlier ×s still count
-  const a2Key = (el, k) => el.dataset.k === 'res' ? 'a2hs' + k : 'a2hsPlay' + k;
+  const a2Key = (el, k) => el.dataset.k === 'res' ? 'a2hs' + k : el.dataset.k === 'start' ? 'a2hsStart' + k : 'a2hsPlay' + k;
   const a2hideAll = () => A2HS.forEach(el => el.classList.add('hidden-el'));
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
   addEventListener('appinstalled', () => { installEvt = null; a2hideAll(); });
@@ -1254,7 +1255,7 @@ if (typeof document !== 'undefined') (function () {
   A2HS.forEach(el => {
     const how = el.querySelector('.a2hs-how');
     el.querySelector('.a2hs-btn').addEventListener('click', async () => {
-      if (window.gcEvent) gcEvent(el.dataset.k === 'play' ? 'Home screen (playing)' : 'Home screen');
+      if (window.gcEvent) gcEvent(el.dataset.k === 'play' ? 'Home screen (playing)' : el.dataset.k === 'start' ? 'Home screen (start)' : 'Home screen');
       if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') a2hideAll(); installEvt = null; return; }
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
@@ -1267,8 +1268,7 @@ if (typeof document !== 'undefined') (function () {
       const n = store.get(a2Key(el, 'Hides'), 0) + 1; store.set(a2Key(el, 'Hides'), n);
       if (n === 1) store.set(a2Key(el, 'HideDay'), S.today); else store.set(a2Key(el, 'HideUntil'), Date.now() + 7 * 864e5);
       store.set(a2Key(el, 'XDay'), S.today);
-      const other = A2HS.find(o => o !== el);
-      if (store.get(a2Key(other, 'XDay'), '') === S.today) { const t = Date.now() + 7 * 864e5; A2HS.forEach(o => store.set(a2Key(o, 'HideUntil'), t)); a2hideAll(); }
+      if (A2HS.some(o => o !== el && store.get(a2Key(o, 'XDay'), '') === S.today)) { const t = Date.now() + 7 * 864e5; A2HS.forEach(o => store.set(a2Key(o, 'HideUntil'), t)); a2hideAll(); }
       el.classList.add('hidden-el');
     });
   });
@@ -1557,15 +1557,23 @@ if (typeof document !== 'undefined') (function () {
     const set = (k, v) => document.querySelectorAll('[data-stat="' + k + '"]').forEach(e => { e.textContent = v; });
     set('played', Object.keys(all).length); set('streak', st.cur); set('max', st.max);
     set('best', times.length ? fmtTime(Math.min(...times)) : '–');
-    // badges: how many days each was earned (dailies and archive, on this device)
+    // badges: how many times each was earned (dailies and archive, on this device); two unique answers in a day count as two
     const b = Object.values(store.get('badges', {}));
-    ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.filter(d => d[k]).length));
+    ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeCount(d[k]), 0)));
   }
-  // remember a badge the share text has shown for a day (one per kind per day)
-  function earnBadges(day, got) {
+  // remember a badge the share text has shown: once per answer for each kind (Found them all once per day).
+  // stored per day as a list of answer keys; an older 1 (one per day) is taken to be the answer seen first
+  function badgeCount(v) { return Array.isArray(v) ? v.length : v ? 1 : 0; }
+  function earnBadges(day, got, key) {
     const all = store.get('badges', {}), d = all[day] || {};
     let changed = false;
-    for (const k of Object.keys(got)) if (got[k] && !d[k]) { d[k] = 1; changed = true; }
+    for (const k of Object.keys(got)) {
+      if (!got[k]) continue;
+      const id = k === 'all' ? 'all' : key;
+      if (d[k] === 1) { d[k] = [id]; changed = true; continue; }
+      const list = Array.isArray(d[k]) ? d[k] : [];
+      if (!list.includes(id)) { d[k] = list.concat(id); changed = true; }
+    }
     if (changed) { all[day] = d; store.set('badges', all); }
   }
   // '1m 20s' rather than '1:20' so phones don't read it as a time of day
@@ -1608,7 +1616,7 @@ if (typeof document !== 'undefined') (function () {
     const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS);
     // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two)
     const fancy = !!sr && (sr.match(/[\^r!]/g) || []).length >= 3;
-    if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1});
+    if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?');
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
