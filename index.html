@@ -327,6 +327,14 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
       <button class="btn btn-primary" id="copyBtn">Copy</button>
       <button class="btn btn-primary hidden-el" id="shareBtn">Share</button>
     </div>
+    <div class="row hidden-el" style="margin-top:10px" id="igRow">
+      <button class="btn btn-secondary hidden-el" id="storyBtn">Story</button>
+      <button class="btn btn-secondary hidden-el" id="stickerBtn">Sticker</button>
+    </div>
+    <div class="row hidden-el" style="margin-top:8px" id="stickerPick">
+      <button class="btn btn-secondary" data-ink="light">White sticker</button>
+      <button class="btn btn-secondary" data-ink="dark">Dark sticker</button>
+    </div>
     <div class="row" style="margin-top:10px" id="againRow">
       <button class="btn btn-secondary" id="harderBtn">Play again</button>
     </div>
@@ -1522,7 +1530,7 @@ if (typeof document !== 'undefined') (function () {
   function foundShare(day, raw) {
     const k = day + raw;
     if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId()).then(r => r.ok ? r.json() : null).catch(() => null)
-      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); } return f; });
+      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && !$('igRow').classList.contains('hidden-el')) prepIg(); } return f; });
     return foundCache[k];
   }
   function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
@@ -1545,6 +1553,7 @@ if (typeof document !== 'undefined') (function () {
     $('harderBtn').textContent = rec.solved ? 'Play again' : 'Play anyway';
     $('shareBox').classList.add('hidden-el');
     $('shareBtn').classList.toggle('hidden-el', !navigator.share);
+    renderIg(rec);
     const modeTxt = label(rec);
     if (rec.solved) {
       $('resTitle').textContent = 'you made10';
@@ -1657,6 +1666,10 @@ if (typeof document !== 'undefined') (function () {
     // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
     const fancy = !!sr && isFancy(sr);
     if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?');
+    lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
+      streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
+      badges: [...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
+        ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []), ...(fancy ? ['🎩 Fancy answer'] : [])].slice(0, 2)} : null;
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
@@ -1698,6 +1711,96 @@ if (typeof document !== 'undefined') (function () {
     S.shareLevel = lv; S.ansIdx = 0; showResult(rec); reorderedNote(rec);
   });
   $('copyBtn').addEventListener('click', copyResult);
+  // Instagram: Story shares a 1080x1920 result card through the share menu (pick Instagram, then Story);
+  // Sticker copies a see-through result (white or dark, like Strava's) to paste over your own photo in a story
+  let lastShare = null;
+  const IGF = "'Plus Jakarta Sans', sans-serif";
+  function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function igSettings(d) { return [d.diff === 'hard' ? 'Hard' : 'Easy', d.ops === 'advanced' ? 'Advanced' : 'Simple', ...(d.join === 'on' ? ['Join'] : [])].join(' | '); }
+  const toBlob = cv => new Promise(r => cv.toBlob(r, 'image/png'));
+  async function igFonts() { try { await Promise.all(['600', '700', '800'].map(w => document.fonts.load(w + ' 40px ' + IGF))); } catch (e) {} }
+  function drawStory(d) {
+    const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; const c = cv.getContext('2d');
+    c.fillStyle = '#f7f8fa'; c.fillRect(0, 0, 1080, 1920); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.fillStyle = '#1a1a1a'; c.font = '800 64px ' + IGF; c.fillText('make10', 540, 520);
+    const w = 180, h = 232, g = 24, x0 = (1080 - 4 * w - 3 * g) / 2, y0 = 610;
+    d.digits.forEach((n, i) => {
+      const x = x0 + i * (w + g);
+      c.save(); c.shadowColor = 'rgba(20,30,50,.10)'; c.shadowBlur = 36; c.shadowOffsetY = 12; rrect(c, x, y0, w, h, 32); c.fillStyle = '#fff'; c.fill(); c.restore();
+      c.save(); rrect(c, x, y0, w, h, 32); c.clip(); c.fillStyle = '#F99D1C'; c.fillRect(x, y0, w, 15); c.restore();
+      c.fillStyle = '#1a1a1a'; c.font = '800 128px ' + IGF; c.fillText(n, x + w / 2, y0 + h / 2 + 46);
+    });
+    c.font = '800 220px ' + IGF; c.fillText(fmtTime(d.ms), 540, 1140);
+    c.fillStyle = '#6b7280'; c.font = '700 40px ' + IGF; c.fillText(igSettings(d), 540, 1220);
+    const pills = [...d.badges, ...(d.streak >= 2 ? ['🔥 ' + d.streak] : [])];
+    c.font = '700 36px ' + IGF;
+    const pw = pills.map(t => c.measureText(t).width + 64), tot = pw.reduce((a, b) => a + b, 0) + 18 * (pills.length - 1);
+    let px = 540 - tot / 2;
+    pills.forEach((t, i) => {
+      c.save(); c.shadowColor = 'rgba(20,30,50,.07)'; c.shadowBlur = 20; c.shadowOffsetY = 6; rrect(c, px, 1290, pw[i], 76, 38); c.fillStyle = '#fff'; c.fill(); c.restore();
+      c.fillStyle = '#1a1a1a'; c.fillText(t, px + pw[i] / 2, 1341); px += pw[i] + 18;
+    });
+    c.fillStyle = '#c46f00'; c.font = '700 40px ' + IGF; c.fillText('make10game.com', 540, 1620);
+    return cv;
+  }
+  function drawSticker(d, ink) {
+    const fg = ink === 'dark' ? '#1a1a1a' : '#ffffff', sh = ink === 'dark' ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.38)';
+    const W = 760, cols = [[fmtTime(d.ms), 'TIME'], [d.diff === 'hard' ? 'Hard' : 'Easy', 'MODE'], ...(d.streak >= 2 ? [['🔥 ' + d.streak, 'STREAK']] : [])];
+    const extra = [d.ops === 'advanced' ? 'Advanced' : '', d.join === 'on' ? 'Join' : ''].filter(Boolean).join(' | ');
+    const H = 560 + (d.badges.length ? 50 : 0) + (extra ? 40 : 0);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+    c.textAlign = 'center'; c.fillStyle = fg; c.strokeStyle = fg; c.shadowColor = sh; c.shadowBlur = 10; c.shadowOffsetY = 2;
+    c.font = '700 26px ' + IGF; c.fillText('DAILY CARRIAGE #' + d.no, W / 2, 70);
+    const w = 104, h = 134, g = 18, x0 = (W - 4 * w - 3 * g) / 2, y0 = 100;
+    d.digits.forEach((n, i) => {
+      const x = x0 + i * (w + g); c.lineWidth = 5; rrect(c, x, y0, w, h, 22); c.stroke();
+      c.save(); c.shadowColor = 'transparent'; c.fillStyle = '#F99D1C'; rrect(c, x + 14, y0 - 2.5, w - 28, 5, 2.5); c.fill(); c.restore();
+      c.font = '800 78px ' + IGF; c.fillText(n, x + w / 2, y0 + h / 2 + 28);
+    });
+    const cw = 230, cx0 = W / 2 - (cols.length - 1) * cw / 2;
+    cols.forEach(([v, k], i) => { c.font = '800 64px ' + IGF; c.fillText(v, cx0 + i * cw, 340); c.font = '700 22px ' + IGF; c.fillText(k, cx0 + i * cw, 380); });
+    let y = 380;
+    if (extra) { y += 46; c.font = '700 26px ' + IGF; c.fillText(extra, W / 2, y); }
+    if (d.badges.length) { y += 52; c.font = '700 30px ' + IGF; c.fillText(d.badges.join(' | '), W / 2, y); }
+    c.font = '800 46px ' + IGF; c.fillText('make10', W / 2, y + 80);
+    return cv;
+  }
+  // made when the result shows, so the share menu can open straight after the tap (phones need that)
+  let igCache = null;
+  async function prepIg() {
+    igCache = null; shareText(); const d = lastShare; if (!d) return;
+    const key = JSON.stringify(d), cache = {key};
+    igCache = cache; await igFonts(); if (igCache !== cache) return;
+    cache.story = await toBlob(drawStory(d)); cache.light = await toBlob(drawSticker(d, 'light')); cache.dark = await toBlob(drawSticker(d, 'dark'));
+  }
+  const igFile = () => new File([igCache.story], 'make10-' + lastShare.no + '.png', {type: 'image/png'});
+  function renderIg(rec) {
+    const phone = matchMedia('(pointer: coarse)').matches;
+    let canStory = false; try { canStory = !!(navigator.canShare && navigator.canShare({files: [new File([new Blob(['x'], {type: 'image/png'})], 'x.png', {type: 'image/png'})]})); } catch (e) {}
+    const canSticker = phone && !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+    const on = !!(rec && rec.solved);
+    $('storyBtn').classList.toggle('hidden-el', !(on && canStory));
+    $('stickerBtn').classList.toggle('hidden-el', !(on && canSticker));
+    $('igRow').classList.toggle('hidden-el', !(on && (canStory || canSticker)));
+    $('stickerPick').classList.add('hidden-el');
+    if (on && (canStory || canSticker)) prepIg();
+  }
+  $('storyBtn').addEventListener('click', async () => {
+    if (window.gcEvent) gcEvent('Story');
+    if (!igCache || !igCache.story) { await prepIg(); }
+    try { await navigator.share({files: [igFile()]}); } catch (e) { if (!e || e.name !== 'AbortError') toast("Couldn't open the share menu"); }
+  });
+  $('stickerBtn').addEventListener('click', () => $('stickerPick').classList.toggle('hidden-el'));
+  $('stickerPick').addEventListener('click', async e => {
+    const b = e.target.closest('[data-ink]'); if (!b) return;
+    const ink = b.dataset.ink; if (window.gcEvent) gcEvent('Sticker ' + ink);
+    try {
+      const blob = igCache && igCache[ink] ? igCache[ink] : prepIg().then(() => igCache[ink]); // a promise keeps the tap's permission on iPhone
+      await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+      $('stickerPick').classList.add('hidden-el');
+      toast('Sticker copied: paste it in your story');
+    } catch (err) { toast("Couldn't copy the sticker"); }
+  });
   // opens the phone's share menu (also on computers whose browser has one)
   $('shareBtn').addEventListener('click', async () => {
     const text = shareText(); if (!text) return;
