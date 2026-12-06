@@ -5,6 +5,7 @@
 //   POST /play    {device, digits, outcome, time, answer, diff, ops, join, start_cfg, hint_ms} -> {ok}  (unlimited plays)
 //   POST /start   {day, device, pwa}                                    -> {ok}  (today's daily started)
 //   pwa: 1 when played from the home screen icon (on /result, /play and /start)
+//   POST /sync    {device, action: new|link|pull|push|unlink, code, data} -> {code, devices, data}  (devices that share progress)
 import {EPS, dailyDigits, evaluate} from './game.js';
 import {tokensFrom, canonical} from './canon.js';
 
@@ -218,6 +219,57 @@ async function start(req, env) {
   return json(req, {ok: true});
 }
 
+// Sync: devices that enter the same code share one copy of their progress (results, streaks, badges).
+// The page merges its own copy with the group's and pushes the result back; the server only stores it.
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE_RE = /^[A-Z2-9]{8}$/;
+const MAX_SYNC_BYTES = 400000, MAX_BAD_CODES_PER_IP_PER_DAY = 30;
+function newCode() {
+  const b = crypto.getRandomValues(new Uint8Array(8));
+  return [...b].map(x => CODE_CHARS[x % CODE_CHARS.length]).join('');
+}
+async function sync(req, env) {
+  let b; try { b = await req.json(); } catch { return json(req, {error: 'bad json'}, 400); }
+  const {device, action} = b, db = env.DB;
+  if (!DEVICE_RE.test(device || '')) return json(req, {error: 'bad request'}, 400);
+  const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const group = async c => {
+    const g = await db.prepare('SELECT data FROM sync_groups WHERE code = ?').bind(c).first();
+    if (!g) return null;
+    const n = await db.prepare('SELECT COUNT(*) AS n FROM sync_devices WHERE code = ?').bind(c).first('n');
+    return {code: c, devices: n, data: JSON.parse(g.data || '{}')};
+  };
+  const link = c => db.prepare('INSERT INTO sync_devices (device, code, created) VALUES (?,?,?) ON CONFLICT(device) DO UPDATE SET code = excluded.code').bind(device, c, Date.now()).run();
+  const mine = await db.prepare('SELECT code FROM sync_devices WHERE device = ?').bind(device).first('code');
+  if (action === 'new') { // this device's code (made the first time it's asked for)
+    if (mine) { const g = await group(mine); if (g) return json(req, g); }
+    let c = newCode();
+    while (await db.prepare('SELECT 1 FROM sync_groups WHERE code = ?').bind(c).first()) c = newCode();
+    await db.prepare('INSERT INTO sync_groups (code, data, updated) VALUES (?,?,?)').bind(c, '{}', Date.now()).run();
+    await link(c);
+    return json(req, await group(c));
+  }
+  if (action === 'link') { // join another device's code
+    const day = sydney(new Date()), ip = await hashIp(req.headers.get('CF-Connecting-IP') || '', day);
+    const bad = await db.prepare('SELECT COUNT(*) AS n FROM sync_fails WHERE day = ? AND ip = ?').bind(day, ip).first('n');
+    if (bad >= MAX_BAD_CODES_PER_IP_PER_DAY) return json(req, {error: 'Too many tries today'}, 429);
+    const g = CODE_RE.test(code) ? await group(code) : null;
+    if (!g) { await db.prepare('INSERT INTO sync_fails (day, ip, created) VALUES (?,?,?)').bind(day, ip, Date.now()).run(); return json(req, {error: "That code doesn't exist"}, 404); }
+    await link(code);
+    return json(req, await group(code));
+  }
+  if (action === 'unlink') { await db.prepare('DELETE FROM sync_devices WHERE device = ?').bind(device).run(); return json(req, {ok: true}); }
+  if (!mine || mine !== code) return json(req, {error: 'not linked'}, 403);
+  if (action === 'pull') return json(req, await group(code));
+  if (action === 'push') {
+    const data = JSON.stringify(b.data || {});
+    if (data.length > MAX_SYNC_BYTES) return json(req, {error: 'too big'}, 413);
+    await db.prepare('UPDATE sync_groups SET data = ?, updated = ? WHERE code = ?').bind(data, Date.now(), code).run();
+    const n = await db.prepare('SELECT COUNT(*) AS n FROM sync_devices WHERE code = ?').bind(code).first('n');
+    return json(req, {ok: true, code, devices: n});
+  }
+  return json(req, {error: 'bad request'}, 400);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -233,6 +285,7 @@ export default {
       if (req.method === 'GET' && url.pathname === '/found') return await found(req, env, url);
       if (req.method === 'POST' && url.pathname === '/play') return await play(req, env);
       if (req.method === 'POST' && url.pathname === '/start') return await start(req, env);
+      if (req.method === 'POST' && url.pathname === '/sync') return await sync(req, env);
       return json(req, {error: 'not found'}, 404);
     } catch (e) {
       return json(req, {error: 'server error'}, 500);

@@ -189,6 +189,14 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .stat-label{font-size:.75rem;color:var(--muted);font-weight:500;margin-top:2px;}
 .stats.badges{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);}
 .stats.badges .stat-num{font-size:1.15rem;}
+.link-btn{display:block;margin:14px auto 0;background:none;border:none;color:var(--muted);font-size:.85rem;font-weight:500;cursor:pointer;text-decoration:underline;text-underline-offset:3px;}
+.sync-note{color:var(--muted);font-size:.9rem;margin-bottom:16px;}
+.sync-row{display:flex;align-items:center;gap:10px;margin-top:8px;}
+.sync-label{color:var(--muted);font-size:.85rem;font-weight:500;}
+.sync-code{flex:1;font-size:1.3rem;font-weight:800;letter-spacing:.08em;text-align:right;font-variant-numeric:tabular-nums;}
+.modal .btn.sync-small{flex:none;width:auto;height:40px;padding:0 16px;margin-top:0;}
+.sync-input{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:16px;font-weight:700;letter-spacing:.08em;padding:0 12px;text-transform:uppercase;}
+.sync-err{color:#e5484d;font-size:.85rem;min-height:1.2em;margin-top:6px;}
 .next-in{font-size:.85rem;color:var(--muted);text-align:center;margin-top:14px;}
 .next-in b{color:var(--text);font-weight:700;}
 .streak-line{display:flex;justify-content:center;gap:18px;font-size:.85rem;color:var(--muted);}
@@ -388,6 +396,20 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     </div>
     <div class="next-in">Next carriage in <b data-stat="next">--:--:--</b></div>
     <button class="btn btn-primary" id="statsClose">Done</button>
+    <button class="link-btn" id="syncOpen">Sync with another device</button>
+  </div>
+</div>
+<div class="modal-bg" id="syncModal">
+  <div class="modal">
+    <h2>Sync</h2>
+    <p class="sync-note" id="syncStatus">Share your results, streaks, and badges between devices.</p>
+    <div class="sync-row"><span class="sync-label">Your code</span><b class="sync-code" id="syncCode">…</b><button class="btn btn-secondary sync-small" id="syncCopy">Copy</button></div>
+    <div class="divider"></div>
+    <label class="sync-label" for="syncInput">Have a code from another device?</label>
+    <div class="sync-row"><input id="syncInput" class="sync-input" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn btn-secondary sync-small" id="syncLink">Link</button></div>
+    <p class="sync-err" id="syncErr"></p>
+    <button class="btn btn-primary" id="syncClose">Done</button>
+    <button class="link-btn hidden-el" id="syncUnlink">Unlink this device</button>
   </div>
 </div>
 <div class="modal-bg" id="helpModal">
@@ -1065,6 +1087,7 @@ if (typeof document !== 'undefined') (function () {
   }));
   document.addEventListener('keydown', e => {
     if ($('helpModal').classList.contains('show')) { if (e.key === 'Escape') closeHelp(); return; }
+    if ($('syncModal').classList.contains('show')) { if (e.key === 'Escape') closeSync(); else if (e.key === 'Enter' && document.activeElement === $('syncInput')) linkSync(); return; }
     if ($('statsModal').classList.contains('show')) { if (e.key === 'Escape') closeStats(); return; }
     if (S.tab === 'unlimited' && !S.active && (S.solvedU || S.revealed) && e.key === 'Enter') { e.preventDefault(); $('skipBtn').click(); return; }
     if (!S.active || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1290,6 +1313,7 @@ if (typeof document !== 'undefined') (function () {
       if (label(a) !== label(S)) { setCfg(a); toast('Counted as ' + label(a)); }
     }
     const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
+    if (prev ? prev.at : true) rec.at = (prev && prev.at) || Date.now(); // when it was first finished (sync keeps the first attempt)
     if (S.hint) rec.hint = true;
     if (S.hint && S.hintAt != null) rec.hintMs = S.hintAt; // how far in the hint was used (for stats)
     if (answer) rec.answer = answer;
@@ -1315,7 +1339,7 @@ if (typeof document !== 'undefined') (function () {
     S.active = false; stopTimer();
     if (solved) $('timer').textContent = fmtTime(rec.time);
     $('board').classList.add('hidden-el');
-    showResult(rec); renderOptions(); renderStats();
+    showResult(rec); renderOptions(); renderStats(); syncSoon();
     if (note) answerToast(note, raw, rec);
   }
   // Play again: save the new answer (not part of the first-solve stats) and say how many others found it
@@ -1805,6 +1829,117 @@ if (typeof document !== 'undefined') (function () {
   function closeStats() { $('statsModal').classList.remove('show'); }
   $('statsBtn').addEventListener('click', openStats);
   $('statsClose').addEventListener('click', closeStats);
+
+  // ---- Sync: devices that enter the same code share results, streaks, and badges ----
+  // Each device keeps its own copy and merges in the group's (pull), then sends the merged copy back (push).
+  // A day both devices played keeps the first attempt (its time and streak); Play again answers and badges
+  // from either are combined, the same answer (reordered too) counting once.
+  const SYNC_KEYS = ['daily3', 'archive', 'badges', 'bestStreak'];
+  const syncCode = () => store.get('sync', null);
+  const fmtCode = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '…';
+  function syncCall(body) {
+    return fetch(API + '/sync', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({device: deviceId(), ...body})})
+      .then(r => r.json().then(j => (r.ok ? j : Promise.reject(j)))).catch(e => Promise.reject(e && e.error ? e : {error: "Can't reach the server"}));
+  }
+  function mergeLevels(a, b) { // b's settings and answers into a's (a is the first attempt)
+    const ka = (l, k) => { const r = (l.raws && l.raws[k]) || textToRaw((l.answers || [l.answer])[k]); return (r && canonKey(r)) || (l.answers || [l.answer])[k]; };
+    const out = levelsOf(a).map((l, i) => ({...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && a.raw ? [a.raw] : []), times: l.times || []}));
+    levelsOf(b).forEach((l, i) => {
+      const bl = {...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && b.raw ? [b.raw] : []), times: l.times || []};
+      const same = out.find(x => label(x) === label(bl));
+      if (!same) { out.push(bl); return; }
+      bl.answers.forEach((ans, k) => {
+        const key = ka(bl, k);
+        if (same.answers.some((x, j) => ka(same, j) === key)) return;
+        same.answers.push(ans); same.raws[same.answers.length - 1] = bl.raws[k]; if (bl.times[k] != null) same.times[same.answers.length - 1] = bl.times[k];
+      });
+    });
+    return out;
+  }
+  function mergeRec(x, y) {
+    if (!x || !y) return x || y;
+    if (x.digits && y.digits && x.digits !== y.digits) return (x.at || 0) >= (y.at || 0) ? x : y; // carriage changed: keep the newer
+    // the first attempt counts: earlier finish if both say when, else a solve over a give up, else the faster
+    const first = x.at && y.at ? (x.at <= y.at ? x : y) : x.solved !== y.solved ? (x.solved ? x : y) : (x.time <= y.time ? x : y);
+    const other = first === x ? y : x;
+    if (!first.solved || !other.solved) return first;
+    const lv = mergeLevels(first, other);
+    const out = {...first};
+    if (lv.length > 1 || lv[0].answers.length > 1) Object.assign(out, {levels: lv, total: Math.max(first.total || first.time, other.total || other.time)});
+    return out;
+  }
+  function mergeBadges(a, b) {
+    const out = JSON.parse(JSON.stringify(a || {}));
+    for (const [day, kinds] of Object.entries(b || {})) {
+      const d = out[day] = out[day] || {};
+      for (const [k, v] of Object.entries(kinds)) {
+        const list = x => (x === 1 ? [k] : Array.isArray(x) ? x : []);
+        d[k] = [...new Set(list(d[k]).concat(list(v)))];
+      }
+    }
+    return out;
+  }
+  function mergeAll(local, remote) {
+    const out = {};
+    for (const k of ['daily3', 'archive']) {
+      const a = local[k] || {}, b = remote[k] || {}, m = {};
+      for (const day of new Set([...Object.keys(a), ...Object.keys(b)])) m[day] = mergeRec(a[day], b[day]);
+      out[k] = m;
+    }
+    out.badges = mergeBadges(local.badges, remote.badges);
+    out.bestStreak = Math.max(local.bestStreak || 0, remote.bestStreak || 0);
+    return out;
+  }
+  const localData = () => Object.fromEntries(SYNC_KEYS.map(k => [k, store.get(k, k === 'bestStreak' ? 0 : {})]));
+  function syncNow() { // pull, merge, save here, push back
+    const code = syncCode(); if (!code) return Promise.resolve();
+    return syncCall({action: 'pull', code}).then(g => {
+      const merged = mergeAll(localData(), g.data || {});
+      const before = JSON.stringify(localData());
+      SYNC_KEYS.forEach(k => store.set(k, merged[k]));
+      if (JSON.stringify(merged) !== before) { renderStats(); renderOptions(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } }
+      syncDevices = g.devices;
+      return JSON.stringify(merged) === JSON.stringify(g.data || {}) ? null : syncCall({action: 'push', code, data: merged});
+    }).catch(e => { if (e && e.error === 'not linked') store.set('sync', null); });
+  }
+  let syncTimer = null, syncDevices = 0;
+  function syncSoon() { if (!syncCode()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); }
+  function renderSync(msg) {
+    const code = syncCode();
+    $('syncCode').textContent = fmtCode(code);
+    $('syncStatus').textContent = msg || (code && syncDevices > 1 ? 'Synced | ' + syncDevices + ' devices' : 'Share your results, streaks, and badges between devices.');
+    $('syncUnlink').classList.toggle('hidden-el', !(code && syncDevices > 1));
+  }
+  function openSync() {
+    closeStats(); $('syncErr').textContent = ''; $('syncInput').value = '';
+    $('syncModal').classList.add('show'); renderSync();
+    const p = syncCode() ? syncNow() : syncCall({action: 'new'}).then(g => { store.set('sync', g.code); syncDevices = g.devices; return syncNow(); });
+    p.then(() => renderSync()).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; });
+  }
+  function closeSync() { $('syncModal').classList.remove('show'); }
+  function linkSync() {
+    const code = $('syncInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 8) { $('syncErr').textContent = 'Enter the 8-character code from your other device'; return; }
+    if (code === syncCode()) { $('syncErr').textContent = "That's this device's code"; return; }
+    $('syncErr').textContent = ''; $('syncLink').disabled = true;
+    syncCall({action: 'link', code}).then(g => {
+      store.set('sync', g.code); syncDevices = g.devices; $('syncInput').value = '';
+      return syncNow().then(() => { renderSync(); toast('Synced'); });
+    }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; }).then(() => { $('syncLink').disabled = false; });
+  }
+  $('syncOpen').addEventListener('click', openSync);
+  $('syncClose').addEventListener('click', closeSync);
+  $('syncModal').addEventListener('click', e => { if (e.target.id === 'syncModal') closeSync(); });
+  $('syncLink').addEventListener('click', linkSync);
+  $('syncInput').addEventListener('input', () => {
+    const v = $('syncInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    $('syncInput').value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v; $('syncErr').textContent = '';
+  });
+  $('syncCopy').addEventListener('click', () => { const c = fmtCode(syncCode()); navigator.clipboard && navigator.clipboard.writeText(c).then(() => toast('Code copied'), () => {}); });
+  $('syncUnlink').addEventListener('click', () => {
+    syncCall({action: 'unlink'}).then(() => { store.set('sync', null); syncDevices = 0; closeSync(); toast('Unlinked'); }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; });
+  });
+  if (syncCode()) syncNow(); // catch up with your other devices when the page opens
   $('statsModal').addEventListener('click', e => { if (e.target.id === 'statsModal') closeStats(); });
   function openHelp() { $('helpModal').classList.add('show'); }
   function closeHelp() { $('helpModal').classList.remove('show'); store.set('seenHelp', true); }

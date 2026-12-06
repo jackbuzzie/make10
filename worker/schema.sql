@@ -55,3 +55,10 @@ CREATE TABLE IF NOT EXISTS starts (       -- today's daily started; no matching 
   PRIMARY KEY (day, device)
 );
 CREATE INDEX IF NOT EXISTS starts_day_ip ON starts (day, ip);
+
+-- Sync (2026-12-06): devices that enter the same code share one copy of their progress
+CREATE TABLE IF NOT EXISTS sync_groups (code TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sync_devices (device TEXT PRIMARY KEY, code TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sync_devices_code ON sync_devices (code);
+CREATE TABLE IF NOT EXISTS sync_fails (day TEXT NOT NULL, ip TEXT NOT NULL, created INTEGER NOT NULL);  -- wrong codes, to stop guessing
+CREATE INDEX IF NOT EXISTS sync_fails_day_ip ON sync_fails (day, ip);
