@@ -1585,6 +1585,21 @@ if (typeof document !== 'undefined') (function () {
     const b = Object.values(store.get('badges', {}));
     ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeCount(d[k]), 0)));
   }
+  // reads a raw answer (digit slots 0-3, + - * / ( ) ^ r !) as a tree: 3+ advanced moves, or 2 stacked
+  function isFancy(raw) {
+    let i = 0; const pk = () => raw[i], ADV = {'^': 1, 'r': 1, '!': 1};
+    const expr = () => { let n = term(); while (pk() === '+' || pk() === '-') { i++; n = {k: [n, term()]}; } return n; };
+    const term = () => { let n = pw(); while (pk() === '*' || pk() === '/') { i++; n = {k: [n, pw()]}; } return n; };
+    const pw = () => { const b = un(); if (pk() === '^') { i++; return {op: '^', k: [b, pw()]}; } return b; };
+    const un = () => { if (pk() === '-') { i++; return {k: [un()]}; } if (pk() === 'r') { i++; return {op: 'r', k: [un()]}; } return post(); };
+    const post = () => { let n = prim(); while (pk() === '!') { i++; n = {op: '!', k: [n]}; } return n; };
+    const prim = () => { if (pk() === '(') { i++; const n = expr(); if (pk() === ')') i++; return n; } let d = 0; while (/\d/.test(pk() || '')) { i++; d++; } if (!d) throw 0; return {}; };
+    try {
+      const t = expr(); let moves = 0, stacked = false;
+      (function walk(x, inAdv) { const adv = ADV[x.op]; if (adv) { moves++; if (inAdv) stacked = true; } (x.k || []).forEach(c => walk(c, adv)); })(t, false);
+      return moves >= 3 || (moves >= 2 && stacked);
+    } catch (e) { return (raw.match(/[\^r!]/g) || []).length >= 3; }
+  }
   // remember a badge the share text has shown: once per answer for each kind (Found them all once per day).
   // stored per day as a list of answer keys; an older 1 (one per day) is taken to be the answer seen first
   function badgeCount(v) { return Array.isArray(v) ? v.length : v ? 1 : 0; }
@@ -1638,8 +1653,9 @@ if (typeof document !== 'undefined') (function () {
     // or if others have found it since, you found it first
     const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
     const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS);
-    // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two)
-    const fancy = !!sr && (sr.match(/[\^r!]/g) || []).length >= 3;
+    // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two),
+    // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
+    const fancy = !!sr && isFancy(sr);
     if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?');
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
