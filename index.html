@@ -1807,7 +1807,7 @@ if (typeof document !== 'undefined') (function () {
     // also copy the full result, so it's on the clipboard whatever they pick in the share menu
     // (not awaited: phones only allow the share menu straight after the tap)
     try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) {}
-    try { await navigator.share({text: shareText(false), url: 'https://make10game.com'}); }
+    try { await navigator.share({text: shareText(true)}); // link inside the text, so it lands on its own line (a separate url gets tacked on after a space) }
     catch (e) { if (!e || e.name !== 'AbortError') copyResult(); }
   });
   // no Share button (most computers): Play again sits next to Copy instead of on its own row
