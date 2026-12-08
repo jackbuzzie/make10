@@ -347,7 +347,10 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="share-preview hidden-el" id="sharePreview"></div>
     <textarea class="share-box hidden-el" id="shareBox" readonly rows="3"></textarea>
     <div class="row" style="margin-top:14px">
+      <button class="btn btn-primary" id="copyBtn">Copy</button>
       <button class="btn btn-primary" id="shareBtn">Share</button>
+    </div>
+    <div class="row" style="margin-top:10px">
       <button class="btn btn-secondary" id="harderBtn">Play again</button>
     </div>
     <div class="row" style="margin-top:10px">
@@ -1864,6 +1867,7 @@ if (typeof document !== 'undefined') (function () {
   function openSheet() { if (!shareText()) return; $('shareSheet').classList.add('show'); renderSheet(); if (window.gcEvent) gcEvent('Share'); }
   function closeSheet() { $('shareSheet').classList.remove('show'); }
   $('shareBtn').addEventListener('click', openSheet);
+  $('copyBtn').addEventListener('click', () => { if (window.gcEvent) gcEvent('Copy'); copyResult(); });
   $('sheetClose').addEventListener('click', closeSheet);
   $('shareSheet').addEventListener('click', e => { if (e.target === $('shareSheet')) closeSheet(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('shareSheet').classList.contains('show')) closeSheet(); });
