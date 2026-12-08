@@ -215,6 +215,28 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .arch-res.no{color:var(--muted);font-weight:500;}
 .arch-empty{text-align:center;color:var(--muted);font-size:.92rem;padding:24px 0;}
 /* modal */
+/* share sheet (Strava-style): pick a sticker or card, then copy, save or share it */
+.sheet-bg{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(6px);z-index:60;display:none;align-items:flex-end;justify-content:center;}
+.sheet-bg.show{display:flex;}
+.sheet{position:relative;background:var(--surface);border-radius:24px 24px 0 0;width:100%;max-width:560px;padding:56px 0 calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.08);animation:sheetUp .22s ease-out;}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.sheet-x{position:absolute;top:12px;left:14px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.sheet svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.sheet-cards{display:flex;gap:12px;overflow-x:auto;padding:4px 20px 12px;scroll-snap-type:x mandatory;scrollbar-width:none;}
+.sheet-cards::-webkit-scrollbar{display:none;}
+.sheet-card{flex:none;width:136px;aspect-ratio:9/16;border-radius:16px;border:none;padding:10px;cursor:pointer;scroll-snap-align:center;background:repeating-conic-gradient(#3c3c3c 0 25%,#4a4a4a 0 50%) 0 0/16px 16px;box-shadow:0 0 0 0 var(--accent);transition:box-shadow .15s;display:flex;align-items:center;justify-content:center;}
+.sheet-card.ink-dark{background:repeating-conic-gradient(#e9e9e9 0 25%,#f7f7f7 0 50%) 0 0/16px 16px;}
+.sheet-card.story{padding:0;overflow:hidden;}
+.sheet-card img{max-width:100%;max-height:100%;display:block;}
+.sheet-card.story img{width:100%;height:100%;object-fit:cover;}
+.sheet-card.on{box-shadow:0 0 0 3px var(--accent);}
+.sheet-ink{display:flex;justify-content:center;gap:4px;margin:2px auto 14px;width:max-content;background:var(--key);border-radius:999px;padding:3px;}
+.sheet-ink button{font:inherit;font-size:.8rem;font-weight:700;border:none;background:none;color:var(--muted);padding:5px 14px;border-radius:999px;cursor:pointer;}
+.sheet-ink button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08);}
+.sheet-acts{display:flex;justify-content:space-around;padding:4px 12px 0;}
+.sheet-acts button{font:inherit;font-size:.78rem;font-weight:600;color:var(--text);background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;min-width:70px;}
+.sheet-acts button span{width:52px;height:52px;border-radius:50%;background:var(--key);display:flex;align-items:center;justify-content:center;}
+.sheet-acts button:hover span{background:var(--key-hover);}
 .modal-bg{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(6px);z-index:50;display:none;align-items:center;justify-content:center;padding:16px;}
 .modal-bg.show{display:flex;}
 .modal{position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:24px;max-width:420px;width:100%;padding:30px 24px 24px;max-height:88vh;overflow-y:auto;box-shadow:0 20px 50px rgba(0,0,0,.1);}
@@ -324,18 +346,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
     <div class="share-preview hidden-el" id="sharePreview"></div>
     <textarea class="share-box hidden-el" id="shareBox" readonly rows="3"></textarea>
     <div class="row" style="margin-top:14px">
-      <button class="btn btn-primary" id="copyBtn">Copy</button>
-      <button class="btn btn-primary hidden-el" id="shareBtn">Share</button>
-    </div>
-    <div class="row hidden-el" style="margin-top:10px" id="igRow">
-      <button class="btn btn-secondary hidden-el" id="storyBtn">Story</button>
-      <button class="btn btn-secondary hidden-el" id="stickerBtn">Sticker</button>
-    </div>
-    <div class="row hidden-el" style="margin-top:8px" id="stickerPick">
-      <button class="btn btn-secondary" data-ink="light">White sticker</button>
-      <button class="btn btn-secondary" data-ink="dark">Dark sticker</button>
-    </div>
-    <div class="row" style="margin-top:10px" id="againRow">
+      <button class="btn btn-primary" id="shareBtn">Share</button>
       <button class="btn btn-secondary" id="harderBtn">Play again</button>
     </div>
     <div class="row" style="margin-top:10px">
@@ -387,6 +398,19 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 </main>
 </div>
 
+<div class="sheet-bg" id="shareSheet">
+  <div class="sheet" role="dialog" aria-label="Share">
+    <button class="sheet-x" id="sheetClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="sheet-cards" id="sheetCards"></div>
+    <div class="sheet-ink" id="sheetInk"><button type="button" data-ink="light" class="on">White</button><button type="button" data-ink="dark">Black</button></div>
+    <div class="sheet-acts">
+      <button type="button" data-act="text"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10"/></svg></span>Copy text</button>
+      <button type="button" data-act="copy" class="img-act"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5L20 17M15 9.5h.01"/></svg></span>Copy image</button>
+      <button type="button" data-act="save" class="img-act"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>Save image</button>
+      <button type="button" data-act="more"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M6 11v9h12v-9"/></svg></span>More</button>
+    </div>
+  </div>
+</div>
 <div class="modal-bg" id="statsModal">
   <div class="modal">
     <h2>Statistics</h2>
@@ -1530,7 +1554,7 @@ if (typeof document !== 'undefined') (function () {
   function foundShare(day, raw) {
     const k = day + raw;
     if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId()).then(r => r.ok ? r.json() : null).catch(() => null)
-      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && !$('igRow').classList.contains('hidden-el')) prepIg(); } return f; });
+      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && igCache) prepIg(); } return f; });
     return foundCache[k];
   }
   function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
@@ -1552,7 +1576,6 @@ if (typeof document !== 'undefined') (function () {
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
     $('harderBtn').textContent = rec.solved ? 'Play again' : 'Play anyway';
     $('shareBox').classList.add('hidden-el');
-    $('shareBtn').classList.toggle('hidden-el', !navigator.share);
     renderIg(rec);
     const modeTxt = label(rec);
     if (rec.solved) {
@@ -1710,7 +1733,6 @@ if (typeof document !== 'undefined') (function () {
     if (rec && lv === Math.min(S.shareLevel || 0, levelsOf(rec).length - 1)) { $('resSolution').click(); return; } // the picked setting again: next answer
     S.shareLevel = lv; S.ansIdx = 0; showResult(rec); reorderedNote(rec);
   });
-  $('copyBtn').addEventListener('click', copyResult);
   // Instagram: Story shares a 1080x1920 result card through the share menu (pick Instagram, then Story);
   // Sticker copies a see-through result (white or dark, like Strava's) to paste over your own photo in a story
   let lastShare = null;
@@ -1743,20 +1765,37 @@ if (typeof document !== 'undefined') (function () {
     c.fillStyle = '#c46f00'; c.font = '700 40px ' + IGF; c.fillText('make10game.com', 540, 1620);
     return cv;
   }
-  function drawSticker(d, ink) {
+  // stickers: see-through, white or black ink. full: everything; digits: carriage + time; time: just the time
+  function drawSticker(d, ink, layout = 'full') {
     const fg = ink === 'dark' ? '#1a1a1a' : '#ffffff', sh = ink === 'dark' ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.38)';
+    const pen = c => { c.textAlign = 'center'; c.fillStyle = fg; c.strokeStyle = fg; c.shadowColor = sh; c.shadowBlur = 10; c.shadowOffsetY = 2; };
+    const tiles = (c, W, y0, w, h, g, fs) => {
+      const x0 = (W - 4 * w - 3 * g) / 2;
+      d.digits.forEach((n, i) => {
+        const x = x0 + i * (w + g); c.lineWidth = 5; rrect(c, x, y0, w, h, 22); c.stroke();
+        c.save(); c.shadowColor = 'transparent'; c.fillStyle = '#F99D1C'; rrect(c, x + 14, y0 - 2.5, w - 28, 5, 2.5); c.fill(); c.restore();
+        c.font = '800 ' + fs + 'px ' + IGF; c.fillText(n, x + w / 2, y0 + h / 2 + fs * .36);
+      });
+    };
+    if (layout === 'time') {
+      const cv = document.createElement('canvas'); cv.width = 620; cv.height = 300; const c = cv.getContext('2d'); pen(c);
+      c.font = '800 150px ' + IGF; c.fillText(fmtTime(d.ms), 310, 170);
+      c.font = '800 40px ' + IGF; c.fillText('make10 #' + d.no, 310, 250);
+      return cv;
+    }
+    if (layout === 'digits') {
+      const cv = document.createElement('canvas'); cv.width = 620; cv.height = 470; const c = cv.getContext('2d'); pen(c);
+      tiles(c, 620, 40, 104, 134, 18, 78);
+      c.font = '800 110px ' + IGF; c.fillText(fmtTime(d.ms), 310, 320);
+      c.font = '800 40px ' + IGF; c.fillText('make10', 310, 410);
+      return cv;
+    }
     const W = 760, cols = [[fmtTime(d.ms), 'TIME'], [d.diff === 'hard' ? 'Hard' : 'Easy', 'MODE'], ...(d.streak >= 2 ? [['🔥 ' + d.streak, 'STREAK']] : [])];
     const extra = [d.ops === 'advanced' ? 'Advanced' : '', d.join === 'on' ? 'Join' : ''].filter(Boolean).join(' | ');
     const H = 560 + (d.badges.length ? 50 : 0) + (extra ? 40 : 0);
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
-    c.textAlign = 'center'; c.fillStyle = fg; c.strokeStyle = fg; c.shadowColor = sh; c.shadowBlur = 10; c.shadowOffsetY = 2;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
     c.font = '700 26px ' + IGF; c.fillText('DAILY CARRIAGE #' + d.no, W / 2, 70);
-    const w = 104, h = 134, g = 18, x0 = (W - 4 * w - 3 * g) / 2, y0 = 100;
-    d.digits.forEach((n, i) => {
-      const x = x0 + i * (w + g); c.lineWidth = 5; rrect(c, x, y0, w, h, 22); c.stroke();
-      c.save(); c.shadowColor = 'transparent'; c.fillStyle = '#F99D1C'; rrect(c, x + 14, y0 - 2.5, w - 28, 5, 2.5); c.fill(); c.restore();
-      c.font = '800 78px ' + IGF; c.fillText(n, x + w / 2, y0 + h / 2 + 28);
-    });
+    tiles(c, W, 100, 104, 134, 18, 78);
     const cw = 230, cx0 = W / 2 - (cols.length - 1) * cw / 2;
     cols.forEach(([v, k], i) => { c.font = '800 64px ' + IGF; c.fillText(v, cx0 + i * cw, 340); c.font = '700 22px ' + IGF; c.fillText(k, cx0 + i * cw, 380); });
     let y = 380;
@@ -1765,54 +1804,78 @@ if (typeof document !== 'undefined') (function () {
     c.font = '800 46px ' + IGF; c.fillText('make10', W / 2, y + 80);
     return cv;
   }
-  // made when the result shows, so the share menu can open straight after the tap (phones need that)
+  // made when the result shows, so copying or sharing can happen straight after the tap (phones need that)
+  const LAYOUTS = ['full', 'digits', 'time'];
   let igCache = null;
   async function prepIg() {
     igCache = null; shareText(); const d = lastShare; if (!d) return;
-    const key = JSON.stringify(d), cache = {key};
+    const cache = {key: JSON.stringify(d)};
     igCache = cache; await igFonts(); if (igCache !== cache) return;
-    cache.story = await toBlob(drawStory(d)); cache.light = await toBlob(drawSticker(d, 'light')); cache.dark = await toBlob(drawSticker(d, 'dark'));
+    cache.story = await toBlob(drawStory(d));
+    for (const ink of ['light', 'dark']) for (const l of LAYOUTS) cache[l + '-' + ink] = await toBlob(drawSticker(d, ink, l));
+    cache.ready = true;
+    if ($('shareSheet').classList.contains('show')) renderSheet();
   }
-  const igFile = () => new File([igCache.story], 'make10-' + lastShare.no + '.png', {type: 'image/png'});
-  function renderIg(rec) {
-    const phone = matchMedia('(pointer: coarse)').matches;
-    let canStory = false; try { canStory = !!(navigator.canShare && navigator.canShare({files: [new File([new Blob(['x'], {type: 'image/png'})], 'x.png', {type: 'image/png'})]})); } catch (e) {}
-    const canSticker = phone && !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
-    const on = !!(rec && rec.solved);
-    $('storyBtn').classList.toggle('hidden-el', !(on && canStory));
-    $('stickerBtn').classList.toggle('hidden-el', !(on && canSticker));
-    $('igRow').classList.toggle('hidden-el', !(on && (canStory || canSticker)));
-    $('stickerPick').classList.add('hidden-el');
-    if (on && (canStory || canSticker)) prepIg();
+  const CAN_FILES = (() => { try { return !!(navigator.canShare && navigator.canShare({files: [new File([new Blob(['x'], {type: 'image/png'})], 'x.png', {type: 'image/png'})]})); } catch (e) { return false; } })();
+  const CAN_COPY_IMG = !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+  function renderIg(rec) { if (rec && rec.solved) prepIg(); else igCache = null; }
+
+  // ── share sheet: pick a sticker (or the story card), then copy or save it; text can go anywhere
+  const sheet = {pick: 'full', ink: 'light', urls: []};
+  const pickKey = () => sheet.pick === 'story' ? 'story' : sheet.pick + '-' + sheet.ink;
+  function renderSheet() {
+    const box = $('sheetCards'), rec = dailyRecord(), imgs = !!(rec && rec.solved);
+    sheet.urls.forEach(u => URL.revokeObjectURL(u)); sheet.urls = []; box.innerHTML = '';
+    box.classList.toggle('hidden-el', !imgs); $('sheetInk').classList.toggle('hidden-el', !imgs || sheet.pick === 'story');
+    document.querySelectorAll('.sheet-acts .img-act').forEach(b => b.classList.toggle('hidden-el', !imgs || (b.dataset.act === 'copy' && !CAN_COPY_IMG)));
+    if (!imgs || !igCache || !igCache.ready) return;
+    [...LAYOUTS, 'story'].forEach(l => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.l = l;
+      b.className = 'sheet-card' + (l === 'story' ? ' story' : sheet.ink === 'dark' ? ' ink-dark' : '') + (l === sheet.pick ? ' on' : '');
+      b.setAttribute('aria-label', l === 'story' ? 'Story card' : {full: 'Full sticker', digits: 'Carriage and time sticker', time: 'Time sticker'}[l]);
+      const u = URL.createObjectURL(igCache[l === 'story' ? 'story' : l + '-' + sheet.ink]); sheet.urls.push(u);
+      const im = new Image(); im.src = u; im.alt = ''; b.appendChild(im); box.appendChild(b);
+    });
   }
-  $('storyBtn').addEventListener('click', async () => {
-    if (window.gcEvent) gcEvent('Story');
-    if (!igCache || !igCache.story) { await prepIg(); }
-    try { await navigator.share({files: [igFile()]}); } catch (e) { if (!e || e.name !== 'AbortError') toast("Couldn't open the share menu"); }
+  function openSheet() { if (!shareText()) return; $('shareSheet').classList.add('show'); renderSheet(); if (window.gcEvent) gcEvent('Share'); }
+  function closeSheet() { $('shareSheet').classList.remove('show'); }
+  $('shareBtn').addEventListener('click', openSheet);
+  $('sheetClose').addEventListener('click', closeSheet);
+  $('shareSheet').addEventListener('click', e => { if (e.target === $('shareSheet')) closeSheet(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('shareSheet').classList.contains('show')) closeSheet(); });
+  $('sheetCards').addEventListener('click', e => {
+    const b = e.target.closest('.sheet-card'); if (!b) return;
+    sheet.pick = b.dataset.l; document.querySelectorAll('.sheet-card').forEach(x => x.classList.toggle('on', x === b));
+    $('sheetInk').classList.toggle('hidden-el', sheet.pick === 'story');
   });
-  $('stickerBtn').addEventListener('click', () => $('stickerPick').classList.toggle('hidden-el'));
-  $('stickerPick').addEventListener('click', async e => {
+  $('sheetInk').addEventListener('click', e => {
     const b = e.target.closest('[data-ink]'); if (!b) return;
-    const ink = b.dataset.ink; if (window.gcEvent) gcEvent('Sticker ' + ink);
-    try {
-      const blob = igCache && igCache[ink] ? igCache[ink] : prepIg().then(() => igCache[ink]); // a promise keeps the tap's permission on iPhone
-      await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
-      $('stickerPick').classList.add('hidden-el');
-      toast('Sticker copied: paste it in your story');
-    } catch (err) { toast("Couldn't copy the sticker"); }
+    sheet.ink = b.dataset.ink; document.querySelectorAll('#sheetInk button').forEach(x => x.classList.toggle('on', x === b)); renderSheet();
   });
-  // opens the phone's share menu (also on computers whose browser has one)
-  $('shareBtn').addEventListener('click', async () => {
-    const text = shareText(); if (!text) return;
-    // also copy the full result, so it's on the clipboard whatever they pick in the share menu
-    // (not awaited: phones only allow the share menu straight after the tap)
-    try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) {}
-    // link inside the text, so it lands on its own line (a separate url gets tacked on after a space)
-    try { await navigator.share({text: shareText(true)}); }
-    catch (e) { if (!e || e.name !== 'AbortError') copyResult(); }
+  const imgFile = () => new File([igCache[pickKey()]], 'make10-' + lastShare.no + (sheet.pick === 'story' ? '' : '-sticker') + '.png', {type: 'image/png'});
+  document.querySelector('.sheet-acts').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act; if (window.gcEvent) gcEvent('Share ' + act + (b.classList.contains('img-act') ? ' ' + pickKey() : ''));
+    if (act === 'text') { const ok = await copyText(shareText()); if (ok) toast('Copied'); else { closeSheet(); showShareBox(shareText()); } return; }
+    if (act === 'more') {
+      if (!navigator.share) { const ok = await copyText(shareText()); toast(ok ? 'Copied' : "Couldn't copy"); return; }
+      // link inside the text, so it lands on its own line (a separate url gets tacked on after a space)
+      try { await navigator.share({text: shareText(true)}); } catch (err) { if (!err || err.name !== 'AbortError') copyResult(); }
+      return;
+    }
+    if (!igCache || !igCache.ready) { toast('One sec…'); return; }
+    if (act === 'copy') {
+      try { await navigator.clipboard.write([new ClipboardItem({'image/png': igCache[pickKey()]})]); toast(sheet.pick === 'story' ? 'Image copied' : 'Sticker copied: paste it in your story'); }
+      catch (err) { toast("Couldn't copy the image"); }
+      return;
+    }
+    // save: phones get the share menu (Save Image, Instagram, ...); computers download it
+    if (CAN_FILES && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({files: [imgFile()]}); } catch (err) { if (!err || err.name !== 'AbortError') toast("Couldn't open the share menu"); }
+    } else {
+      const a = document.createElement('a'), u = URL.createObjectURL(igCache[pickKey()]); a.href = u; a.download = imgFile().name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+    }
   });
-  // no Share button (most computers): Play again sits next to Copy instead of on its own row
-  if (!navigator.share) { $('copyBtn').parentNode.appendChild($('harderBtn')); $('againRow').remove(); }
   $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
   $('toArchiveBtn').addEventListener('click', () => setTab('archive'));
   // Play again: same carriage and settings, any setting allowed; the clock carries on from your total time
