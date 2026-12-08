@@ -218,22 +218,23 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 /* share sheet (Strava-style): pick a sticker or card, then copy, save or share it */
 .sheet-bg{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(6px);z-index:60;display:none;align-items:flex-end;justify-content:center;}
 .sheet-bg.show{display:flex;}
-.sheet{position:relative;background:var(--surface);border-radius:24px 24px 0 0;width:100%;max-width:560px;padding:56px 0 calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.08);animation:sheetUp .22s ease-out;}
+.sheet{position:relative;background:var(--surface);width:100%;max-width:560px;height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);animation:sheetUp .22s ease-out;}
+@media(min-width:600px){.sheet{height:92vh;border-radius:24px 24px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.08);}}
 @keyframes sheetUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
-.sheet-x{position:absolute;top:12px;left:14px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.sheet-x{position:absolute;top:calc(12px + env(safe-area-inset-top));left:14px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;}
 .sheet svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
-.sheet-cards{display:flex;gap:12px;overflow-x:auto;padding:4px 20px 12px;scroll-snap-type:x mandatory;scrollbar-width:none;}
-.sheet-cards::-webkit-scrollbar{display:none;}
-.sheet-card{flex:none;width:136px;aspect-ratio:9/16;border-radius:16px;border:none;padding:10px;cursor:pointer;scroll-snap-align:center;background:repeating-conic-gradient(#3c3c3c 0 25%,#4a4a4a 0 50%) 0 0/16px 16px;box-shadow:0 0 0 0 var(--accent);transition:box-shadow .15s;display:flex;align-items:center;justify-content:center;}
-.sheet-card.ink-dark{background:repeating-conic-gradient(#e9e9e9 0 25%,#f7f7f7 0 50%) 0 0/16px 16px;}
+.sheet-ink{display:flex;gap:4px;margin:12px 14px 12px auto;background:var(--key);border-radius:999px;padding:3px;}
+.sheet-ink button{font:inherit;font-size:.8rem;font-weight:700;border:none;background:none;color:var(--muted);padding:7px 14px;border-radius:999px;cursor:pointer;}
+.sheet-ink button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08);}
+.sheet-ink.hidden-el{display:flex!important;visibility:hidden;}
+.sheet-cards{flex:1;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:4px 16px 16px;align-content:start;border-top:1px solid var(--line);padding-top:16px;}
+.sheet-card{width:100%;aspect-ratio:9/16;border-radius:18px;border:none;padding:12px;cursor:pointer;background:repeating-conic-gradient(#3c3c3c 0 25%,#4a4a4a 0 50%) 0 0/18px 18px;box-shadow:0 0 0 0 var(--accent);transition:box-shadow .15s;display:flex;align-items:center;justify-content:center;}
+.sheet-card.ink-dark{background:repeating-conic-gradient(#e9e9e9 0 25%,#f7f7f7 0 50%) 0 0/18px 18px;}
 .sheet-card.story{padding:0;overflow:hidden;}
 .sheet-card img{max-width:100%;max-height:100%;display:block;}
 .sheet-card.story img{width:100%;height:100%;object-fit:cover;}
 .sheet-card.on{box-shadow:0 0 0 3px var(--accent);}
-.sheet-ink{display:flex;justify-content:center;gap:4px;margin:2px auto 14px;width:max-content;background:var(--key);border-radius:999px;padding:3px;}
-.sheet-ink button{font:inherit;font-size:.8rem;font-weight:700;border:none;background:none;color:var(--muted);padding:5px 14px;border-radius:999px;cursor:pointer;}
-.sheet-ink button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08);}
-.sheet-acts{display:flex;justify-content:space-around;padding:4px 12px 0;}
+.sheet-acts{display:flex;justify-content:space-around;padding:14px 12px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface);}
 .sheet-acts button{font:inherit;font-size:.78rem;font-weight:600;color:var(--text);background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;min-width:70px;}
 .sheet-acts button span{width:52px;height:52px;border-radius:50%;background:var(--key);display:flex;align-items:center;justify-content:center;}
 .sheet-acts button:hover span{background:var(--key-hover);}
@@ -401,8 +402,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 <div class="sheet-bg" id="shareSheet">
   <div class="sheet" role="dialog" aria-label="Share">
     <button class="sheet-x" id="sheetClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <div class="sheet-cards" id="sheetCards"></div>
     <div class="sheet-ink" id="sheetInk"><button type="button" data-ink="light" class="on">White</button><button type="button" data-ink="dark">Black</button></div>
+    <div class="sheet-cards" id="sheetCards"></div>
     <div class="sheet-acts">
       <button type="button" data-act="text"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10"/></svg></span>Copy text</button>
       <button type="button" data-act="copy" class="img-act"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5L20 17M15 9.5h.01"/></svg></span>Copy image</button>
@@ -1689,7 +1690,7 @@ if (typeof document !== 'undefined') (function () {
     // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
     const fancy = !!sr && isFancy(sr);
     if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?');
-    lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
+    lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
       streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
       badges: [...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
         ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []), ...(fancy ? ['🎩 Fancy answer'] : [])].slice(0, 2)} : null;
@@ -1783,6 +1784,29 @@ if (typeof document !== 'undefined') (function () {
       c.font = '800 40px ' + IGF; c.fillText('make10 #' + d.no, 310, 250);
       return cv;
     }
+    if (layout === 'ticket') {
+      // a torn ticket: make10, the carriage, the day
+      const W = 520, H = 640, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
+      const x = 40, y = 30, w = W - 80, h = 540, z = 22, n = Math.round(w / (z * 2));
+      c.lineWidth = 4; c.beginPath(); c.moveTo(x, y + h); c.lineTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w, y + h);
+      for (let i = 0; i < n; i++) { const sx = x + w - i * (w / n); c.lineTo(sx - w / n / 2, y + h + z); c.lineTo(sx - w / n, y + h); }
+      c.stroke();
+      c.font = '800 54px ' + IGF; c.fillText('make10', W / 2, y + 100);
+      let day = new Date(d.date + 'T12:00:00'); if (isNaN(day)) day = new Date();
+      tiles(c, W, y + 160, 76, 98, 14, 58);
+      c.font = '800 76px ' + IGF; c.fillText(day.toLocaleDateString('en-AU', {weekday: 'long'}), W / 2, y + 380);
+      c.font = '700 28px ' + IGF; c.fillText(day.toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}) + ' | #' + d.no, W / 2, y + 430);
+      c.font = '800 44px ' + IGF; c.fillText(fmtTime(d.ms), W / 2, y + 500);
+      return cv;
+    }
+    if (layout === 'stack') {
+      // big stacked stats, Strava's tall layout
+      const W = 560, rows = [['Time', fmtTime(d.ms)], ['Carriage', d.digits.join(' ')], ['Mode', igSettings(d)], ...(d.streak >= 2 ? [['Streak', '🔥 ' + d.streak]] : [])];
+      const H = 80 + rows.length * 170 + 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
+      rows.forEach(([k, v], i) => { const y = 80 + i * 170; c.font = '700 34px ' + IGF; c.fillText(k, W / 2, y); c.font = '800 ' + (v.length > 12 ? 60 : 92) + 'px ' + IGF; c.fillText(v, W / 2, y + 96); });
+      c.font = '800 54px ' + IGF; c.fillText('make10', W / 2, H - 40);
+      return cv;
+    }
     if (layout === 'digits') {
       const cv = document.createElement('canvas'); cv.width = 620; cv.height = 470; const c = cv.getContext('2d'); pen(c);
       tiles(c, 620, 40, 104, 134, 18, 78);
@@ -1805,7 +1829,7 @@ if (typeof document !== 'undefined') (function () {
     return cv;
   }
   // made when the result shows, so copying or sharing can happen straight after the tap (phones need that)
-  const LAYOUTS = ['full', 'digits', 'time'];
+  const LAYOUTS = ['full', 'stack', 'digits', 'ticket', 'time'];
   let igCache = null;
   async function prepIg() {
     igCache = null; shareText(); const d = lastShare; if (!d) return;
@@ -1832,7 +1856,7 @@ if (typeof document !== 'undefined') (function () {
     [...LAYOUTS, 'story'].forEach(l => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.l = l;
       b.className = 'sheet-card' + (l === 'story' ? ' story' : sheet.ink === 'dark' ? ' ink-dark' : '') + (l === sheet.pick ? ' on' : '');
-      b.setAttribute('aria-label', l === 'story' ? 'Story card' : {full: 'Full sticker', digits: 'Carriage and time sticker', time: 'Time sticker'}[l]);
+      b.setAttribute('aria-label', l === 'story' ? 'Story card' : {full: 'Full sticker', stack: 'Stacked sticker', digits: 'Carriage and time sticker', ticket: 'Ticket sticker', time: 'Time sticker'}[l]);
       const u = URL.createObjectURL(igCache[l === 'story' ? 'story' : l + '-' + sheet.ink]); sheet.urls.push(u);
       const im = new Image(); im.src = u; im.alt = ''; b.appendChild(im); box.appendChild(b);
     });
