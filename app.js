@@ -1180,7 +1180,7 @@ if (typeof document !== 'undefined') (function () {
     document.querySelectorAll('#digits .digit').forEach(b => { b.classList.add('win'); b.disabled = true; });
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (timed() && S.practice) {
-      setTimeout(() => {
+      afterWin(() => {
         S.practice = false; S.active = false;
         $('board').classList.add('hidden-el'); $('timer').textContent = '–';
         const rec = dailyRecord(); showResult(rec); renderOptions();
@@ -1188,7 +1188,7 @@ if (typeof document !== 'undefined') (function () {
       }, reduce ? 300 : 1300);
     } else if (timed()) {
       const answer = exprText(), raw = rawAnswer();
-      setTimeout(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
+      afterWin(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
     } else {
       uLog('solved', rawAnswer());
       S.sessSolved++; S.sessStreak++;
@@ -1200,7 +1200,13 @@ if (typeof document !== 'undefined') (function () {
   }
 
   // tabs / help / countdown
+  // a daily or archive solve is saved after its short win animation; leaving the tab during it
+  // saves it straight away, before the other tab's carriage and settings replace this one's
+  let pendingWin = null;
+  function afterWin(fn, ms) { pendingWin = {fn, t: setTimeout(() => { pendingWin = null; fn(); }, ms)}; }
+  function flushWin() { if (!pendingWin) return; const p = pendingWin; pendingWin = null; clearTimeout(p.t); p.fn(); }
   function setTab(t) {
+    flushWin();
     if (S.tab === 'unlimited') uLog('left');
     if (timed() && S.active) { saveProgress(); stopTimer(); S.active = false; S.practice = false; } // the clock pauses until you come back
     S.tab = t;
