@@ -80,6 +80,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 /* settings */
 .checks{display:flex;gap:4px;justify-content:center;flex-wrap:nowrap;}
 .check{display:flex;align-items:center;gap:5px;white-space:nowrap;padding:6px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.78rem;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;transition:border-color .2s,color .2s;}
+.check.all-found::after{content:'✓';margin-left:2px;}
 .check input{position:absolute;opacity:0;pointer-events:none;}
 .check .box{display:none !important;width:15px;height:15px;border-radius:5px;border:1.5px solid var(--faint);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
 .check input:checked + .box{background:var(--text);border-color:var(--text);}
@@ -917,16 +918,42 @@ if (typeof document !== 'undefined') (function () {
   function allowedNow(c) { return true; } // Play again: any setting
   // greys out a setting the carriage on screen can't be solved with (daily mid-run, unlimited)
   function possible(c) { return !S.digits.length || !!solve(S.digits, modeOf(c), c.diff === 'hard'); }
+  // Play again: a setting is greyed out (with ✓) once you've found every answer it would add; turning something
+  // off counts every answer still allowed. Answers count once however they're ordered (answer keys)
+  const comboKeys = {};
+  function keysFor(c) {
+    const k = S.digits.join('') + ':' + c.diff + c.ops + c.join;
+    if (!comboKeys[k]) comboKeys[k] = new Set(allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999)
+      .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
+    return comboKeys[k];
+  }
+  function foundKeys() {
+    const rec = timed() && dailyRecord(); if (!rec || !rec.solved) return null;
+    const got = new Set();
+    levelsOf(rec).forEach((l, i) => answersOf(l, rec).forEach((a, k) => {
+      const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || textToRaw(a); const key = raw && canonKey(raw); if (key) got.add(key);
+    }));
+    return got;
+  }
+  function allFoundFor(next, got) {
+    if (!got) return false;
+    const now = keysFor({diff: S.diff, ops: S.ops, join: S.join}), all = keysFor(next);
+    const extra = [...all].filter(k => !now.has(k)), check = extra.length ? extra : [...all];
+    return check.length > 0 && check.every(k => got.has(k));
+  }
   function modeLocked() { return timed() && !S.active; } // daily: fixed before Start and once done; switchable mid-run
   function renderOptions() {
-    const locked = modeLocked();
+    const locked = modeLocked(), got = replaying() ? foundKeys() : null;
     document.querySelectorAll('.checks input').forEach(c => {
       c.checked = c.value === S[c.dataset.group];
       const alt = 'toggle' in c.dataset ? (c.checked ? 'off' : 'on') : c.value; // the value a tap would switch to
       const next = {diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: alt};
-      const can = c.checked && !('toggle' in c.dataset) || (allowedNow(next) && possible(next));
+      const done = !c.checked && !!got && possible(next) && allFoundFor(next, got);
+      const can = c.checked && !('toggle' in c.dataset) || (allowedNow(next) && possible(next) && !done);
       c.disabled = locked || !can;
       c.closest('.check').classList.toggle('off', !can && !locked);
+      c.closest('.check').classList.toggle('all-found', done && !locked);
+      c.closest('.check').title = done && !locked ? 'All found' : '';
     });
     document.querySelectorAll('.checks').forEach(g => g.classList.toggle('locked', locked));
     $('board').classList.toggle('adv-on', S.m.adv);
