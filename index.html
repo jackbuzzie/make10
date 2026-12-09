@@ -1042,6 +1042,12 @@ if (typeof document !== 'undefined') (function () {
     const last = S.tokens[S.cur - 1], after = S.tokens[S.cur];
     if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join && !autoOn('join', 'on', 'Joining on')) { feedback('Joining isn\'t available here.', 'info'); return; }
     const tok = {t: 'd', i, v: S.digits[i]};
+    // no joined number may start with 0 (05, 08): check the run of digits this one would join
+    const run = [...S.tokens.slice(0, S.cur), tok, ...S.tokens.slice(S.cur)];
+    let a = S.cur, b = S.cur;
+    while (a > 0 && run[a - 1].t === 'd') a--;
+    while (b < run.length - 1 && run[b + 1].t === 'd') b++;
+    if (b > a && run[a].v === 0) { feedback('Numbers can\'t start with 0', 'info'); return; }
     insertTok(tok);
     feedback(''); renderExpr();
   }
