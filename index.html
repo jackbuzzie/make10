@@ -682,10 +682,11 @@ function evaluate(tokens, digits, mode, hard) {
         if (last.s === '0') throw new Error('Numbers can\'t start with 0');
         last.s += tk.v; last.v = Number(last.s); continue;
       }
+      if (last && last.v === ')') items.push({t: 'o', v: '*'}); // (6)3 = (6)×3
       items.push({t: 'n', s: String(tk.v), v: tk.v});
     } else {
+      if (tk.v === '(' && items.length && (items[items.length - 1].t === 'n' || items[items.length - 1].v === ')' || items[items.length - 1].v === '!')) items.push({t: 'o', v: '*'}); // 3(6) = 3×(6)
       const last = items[items.length - 1];
-      if (tk.v === '(' && last && (last.t === 'n' || last.v === ')' || last.v === '!')) throw new Error('Put an operator before the bracket');
       if (last && last.v === '!' && tk.v === 'r') throw new Error('Put an operator before √');
       if (tk.v === '!' && (!last || (last.t === 'o' && last.v !== ')' && last.v !== '!'))) throw new Error('! goes straight after a number or bracket');
       if (last && last.v === ')' && tk.t === 'o' && tk.v === 'r') throw new Error('Put an operator before √');
@@ -694,7 +695,6 @@ function evaluate(tokens, digits, mode, hard) {
     }
     if (tk.t === 'd') {
       const last = items[items.length - 1], prev = items[items.length - 2];
-      if (prev && prev.t === 'o' && prev.v === ')' && last.t === 'n') throw new Error('Put an operator after the bracket');
       if (prev && prev.t === 'o' && prev.v === '!' && last.t === 'n') throw new Error('Put an operator after !');
     }
   }
@@ -1518,6 +1518,7 @@ if (typeof document !== 'undefined') (function () {
       for (const tk of tokens) {
         const last = items[items.length - 1];
         if (tk.t === 'd' && last && last.t === 'n') { last.s += tk.v; continue; }
+        if (last && ((tk.t === 'd' && last.v === ')') || (tk.v === '(' && (last.t === 'n' || last.v === ')' || last.v === '!')))) items.push({t: 'o', v: '*'}); // brackets next to a number multiply
         items.push(tk.t === 'd' ? {t: 'n', s: String(tk.v)} : tk);
       }
       let pos = 0;
@@ -1658,7 +1659,7 @@ if (typeof document !== 'undefined') (function () {
   function isFancy(raw) {
     let i = 0; const pk = () => raw[i], ADV = {'^': 1, 'r': 1, '!': 1};
     const expr = () => { let n = term(); while (pk() === '+' || pk() === '-') { i++; n = {k: [n, term()]}; } return n; };
-    const term = () => { let n = pw(); while (pk() === '*' || pk() === '/') { i++; n = {k: [n, pw()]}; } return n; };
+    const term = () => { let n = pw(); for (;;) { if (pk() === '*' || pk() === '/') { i++; n = {k: [n, pw()]}; } else if (pk() === '(' || (/\d/.test(pk() || '') && raw[i - 1] === ')')) n = {k: [n, pw()]}; else return n; } };
     const pw = () => { const b = un(); if (pk() === '^') { i++; return {op: '^', k: [b, pw()]}; } return b; };
     const un = () => { if (pk() === '-') { i++; return {k: [un()]}; } if (pk() === 'r') { i++; return {op: 'r', k: [un()]}; } return post(); };
     const post = () => { let n = prim(); while (pk() === '!') { i++; n = {op: '!', k: [n]}; } return n; };
