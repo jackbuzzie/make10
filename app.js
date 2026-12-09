@@ -861,7 +861,8 @@ if (typeof document !== 'undefined') (function () {
     // a badge: the answer on show hasn't been found by anyone else today (once enough people have played),
     // or if others have found it since, you found it first
     const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
-    const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS);
+    // and only once some answer has been found by 2 or more (else everyone's answer is 'unique' on a quiet morning)
+    const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS && (fd.top == null || fd.top >= 2));
     // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two),
     // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
     const fancy = !!sr && isFancy(sr);

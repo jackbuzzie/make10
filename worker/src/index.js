@@ -152,7 +152,8 @@ async function extra(req, env) {
 }
 
 // share of the day's solvers who found an answer, as a first solve or with Play again
-//   GET /found?day=YYYY-MM-DD&answer=RAW&device=ID  -> {solvers, found, first}
+//   GET /found?day=YYYY-MM-DD&answer=RAW&device=ID  -> {solvers, found, first, top}
+//   top: how many found the day's most common answer (Unique answer waits until it's 2 or more)
 async function found(req, env, url) {
   const day = url.searchParams.get('day') || '', answer = url.searchParams.get('answer') || '';
   if (!DAY_RE.test(day)) return json(req, {error: 'bad request'}, 400);
@@ -169,7 +170,9 @@ async function found(req, env, url) {
       .bind(day, canon, day, canon).first('device');
     first = f === device;
   }
-  return json(req, {solvers: t.times.length, found: n, first});
+  const top = await env.DB.prepare('SELECT MAX(c) AS m FROM (SELECT COUNT(*) AS c FROM (SELECT device, canon FROM results WHERE day = ? AND solved = 1 UNION SELECT device, canon FROM extra WHERE day = ?) GROUP BY canon)')
+    .bind(day, day).first('m');
+  return json(req, {solvers: t.times.length, found: n, first, top});
 }
 
 // Unlimited: one row per carriage played, logged when it ends. outcome: solved | revealed (Show answer) |
