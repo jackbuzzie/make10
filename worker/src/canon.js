@@ -13,7 +13,7 @@ function parse(tokens) {
   for (const tk of tokens) {
     const last = items[items.length - 1];
     if (tk.t === 'd' && last && last.t === 'n') { last.s += tk.v; continue; }
-    if (last && ((tk.t === 'd' && last.v === ')') || (tk.v === '(' && (last.t === 'n' || last.v === ')' || last.v === '!')))) items.push({t: 'o', v: '*'}); // brackets next to a number multiply
+    if (last && ((tk.t === 'd' && last.v === ')') || ((tk.v === '(' || tk.v === 'r') && (last.t === 'n' || last.v === ')' || last.v === '!')))) items.push({t: 'o', v: '*'}); // like a calculator: 3(6), 3√4 multiply
     items.push(tk.t === 'd' ? {t: 'n', s: String(tk.v)} : tk);
   }
   let pos = 0;
