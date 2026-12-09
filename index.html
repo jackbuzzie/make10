@@ -1074,7 +1074,7 @@ if (typeof document !== 'undefined') (function () {
     let a = S.cur, b = S.cur;
     while (a > 0 && run[a - 1].t === 'd') a--;
     while (b < run.length - 1 && run[b + 1].t === 'd') b++;
-    if (b > a && run[a].v === 0) { feedback('Numbers can\'t start with 0', 'info'); return; }
+    if (b > a && run[a].v === 0) { toast('Numbers can\'t start with 0'); return; }
     insertTok(tok);
     feedback(''); renderExpr();
   }
