@@ -891,7 +891,7 @@ if (typeof document !== 'undefined') (function () {
     get hard() { return this.diff === 'hard'; },
     get m() { return modeOf(this); },
     digits: [], tokens: [], active: false, start: 0, tries: 0, tick: null,
-    sessSolved: 0, sessStreak: 0, today: sydneyDate(), day: sydneyDate(),
+    sessSolved: store.get('uSolved', 0), sessStreak: store.get('uStreak', 0), // Unlimited: kept across visits today: sydneyDate(), day: sydneyDate(),
   };
   function modeOf(r) { r = cfg(r); return {adv: r.ops === 'advanced', join: r.join === 'on'}; }
   const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -2003,6 +2003,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function renderUnlimitedStats() {
     $('sessSolved').textContent = S.sessSolved; $('sessStreak').textContent = S.sessStreak;
+    store.set('uSolved', S.sessSolved); store.set('uStreak', S.sessStreak);
     $('bestStreak').textContent = store.get('bestStreak', 0);
     if (S.tab === 'unlimited') $('timer').textContent = String(S.sessSolved);
   }
