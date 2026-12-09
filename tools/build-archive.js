@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 
 const ROOT = path.join(__dirname, '..'), SITE = 'https://make10game.com';
-const LAUNCH = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/const LAUNCH = '([\d-]+)'/)[1];
+const LAUNCH = fs.readFileSync(path.join(ROOT, 'engine.js'), 'utf8').match(/const LAUNCH = '([\d-]+)'/)[1];
 const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Australia/Sydney'}).format(new Date());
 const dayMs = 864e5, n0 = Date.parse(LAUNCH + 'T00:00:00Z');
 const last = Math.round((Date.parse(today + 'T00:00:00Z') - n0) / dayMs) - 1; // yesterday

@@ -1,0 +1,1351 @@
+// make10 page: everything you see and tap. Needs engine.js loaded first.
+'use strict';
+// ui
+if (typeof document !== 'undefined') (function () {
+  const $ = id => document.getElementById(id);
+  const mem = {}; // fallback when the browser blocks localStorage (e.g. embedded previews)
+  const store = {
+    get(k, d) {
+      try { const v = localStorage.getItem('m10_' + k); if (v !== null) return JSON.parse(v); } catch (e) {}
+      return k in mem ? JSON.parse(mem[k]) : d;
+    },
+    set(k, v) { mem[k] = JSON.stringify(v); try { localStorage.setItem('m10_' + k, mem[k]); } catch (e) {} },
+  };
+  // Settings: diff easy|hard (any order / in order), ops simple|advanced, join on|off.
+  // Older saves used diff easy|normal|hard, where Easy also meant joining digits.
+  function cfg(r) {
+    let {diff, ops, join} = r || {};
+    if (join !== 'on' && join !== 'off') join = diff === 'easy' || diff == null ? 'on' : 'off';
+    if (diff !== 'hard') diff = 'easy';
+    if (ops !== 'simple') ops = 'advanced';
+    return {diff, ops, join};
+  }
+  // Unlimited New: the hardest setting the carriage can be solved on
+  function hardestStart(ds) {
+    const order = ALL_SETTINGS.slice().sort((a, b) => rank(b) - rank(a) || DR[b.diff] - DR[a.diff] || OR[b.ops] - OR[a.ops]);
+    return order.find(c => solve(ds, modeOf(c), c.diff === 'hard')) || order[order.length - 1];
+  }
+  // daily starts friendly: Easy | Simple if it works, otherwise the fewest extra tools (Joining before Advanced).
+  // Keen players use Play again, and answers that fit a stricter setting count as it anyway.
+  function dailyStart(ds) {
+    const order = SETTING_COSTS.filter(c => c.diff === 'easy');
+    return order.find(c => solve(ds, modeOf(c), false)) || order[order.length - 1];
+  }
+  const S = {
+    tab: 'daily', ...cfg({diff: store.get('diff', 'hard'), ops: store.get('ops', 'simple'), join: store.get('join', 'off')}),
+    get hard() { return this.diff === 'hard'; },
+    get m() { return modeOf(this); },
+    digits: [], tokens: [], active: false, start: 0, tries: 0, tick: null,
+    sessSolved: store.get('uSolved', 0), sessStreak: store.get('uStreak', 0), // Unlimited: kept across visits today: sydneyDate(), day: sydneyDate(),
+  };
+  function modeOf(r) { r = cfg(r); return {adv: r.ops === 'advanced', join: r.join === 'on'}; }
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  function label(r) { r = cfg(r); return cap(r.diff) + ' | ' + cap(r.ops) + (r.join === 'on' ? ' | Join' : ''); }
+  function setCfg(r) { Object.assign(S, cfg(r)); }
+  saveCfg(); // store settings in the current format
+  function saveCfg() { store.set('diff', S.diff); store.set('ops', S.ops); store.set('join', S.join); }
+
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000); }
+  function feedback(msg, cls) { const f = $('feedback'); f.innerHTML = richExpr(msg || ''); f.className = 'feedback' + (msg ? ' show ' + cls : ''); }
+
+  // options
+  // difficulty ranks: higher is harder (Simple is harder than Advanced: fewer tools)
+  const DR = {easy: 0, hard: 1}, OR = {advanced: 0, simple: 1}, JR = {on: 0, off: 1};
+  const rank = c => DR[c.diff] + OR[c.ops] + JR[c.join];
+  const ALL_SETTINGS = ['easy', 'hard'].flatMap(d => ['simple', 'advanced'].flatMap(o => ['on', 'off'].map(j => ({diff: d, ops: o, join: j}))));
+  function stricter(c, b) {
+    c = cfg(c); b = cfg(b);
+    return DR[c.diff] >= DR[b.diff] && OR[c.ops] >= OR[b.ops] && JR[c.join] >= JR[b.join] && rank(c) > rank(b);
+  }
+  function allowedNow(c) { return true; } // Play again: any setting
+  // greys out a setting the carriage on screen can't be solved with (daily mid-run, unlimited)
+  function possible(c) { return !S.digits.length || !!solve(S.digits, modeOf(c), c.diff === 'hard'); }
+  // Play again: a setting is greyed out (with ✓) once you've found every answer it would add; turning something
+  // off counts every answer still allowed. Answers count once however they're ordered (answer keys)
+  const comboKeys = {};
+  function keysFor(c) {
+    const k = S.digits.join('') + ':' + c.diff + c.ops + c.join;
+    if (!comboKeys[k]) comboKeys[k] = new Set(allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999)
+      .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
+    return comboKeys[k];
+  }
+  function foundKeys() {
+    const rec = timed() && dailyRecord(); if (!rec || !rec.solved) return null;
+    const got = new Set();
+    levelsOf(rec).forEach((l, i) => answersOf(l, rec).forEach((a, k) => {
+      const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || textToRaw(a); const key = raw && canonKey(raw); if (key) got.add(key);
+    }));
+    return got;
+  }
+  function allFoundFor(next, got) {
+    if (!got) return false;
+    const now = keysFor({diff: S.diff, ops: S.ops, join: S.join}), all = keysFor(next);
+    const extra = [...all].filter(k => !now.has(k)), check = extra.length ? extra : [...all];
+    return check.length > 0 && check.every(k => got.has(k));
+  }
+  function modeLocked() { return timed() && !S.active; } // daily: fixed before Start and once done; switchable mid-run
+  function renderOptions() {
+    const locked = modeLocked(), got = replaying() ? foundKeys() : null;
+    document.querySelectorAll('.checks input').forEach(c => {
+      c.checked = c.value === S[c.dataset.group];
+      const alt = 'toggle' in c.dataset ? (c.checked ? 'off' : 'on') : c.value; // the value a tap would switch to
+      const next = {diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: alt};
+      const done = !c.checked && !!got && possible(next) && allFoundFor(next, got);
+      const can = c.checked && !('toggle' in c.dataset) || (allowedNow(next) && possible(next) && !done);
+      c.disabled = locked || !can;
+      c.closest('.check').classList.toggle('off', !can && !locked);
+      c.closest('.check').classList.toggle('all-found', done && !locked);
+      c.closest('.check').title = done && !locked ? 'All found' : '';
+    });
+    document.querySelectorAll('.checks').forEach(g => g.classList.toggle('locked', locked));
+    $('board').classList.toggle('adv-on', S.m.adv);
+    $('carriageMode').textContent = label(S);
+  }
+  document.querySelectorAll('.checks input').forEach(c => c.addEventListener('change', () => {
+    const v = 'toggle' in c.dataset ? (c.checked ? 'on' : 'off') : c.value;
+    const next = {diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: v};
+    if (!modeLocked() && allowedNow(next) && possible(next)) { S[c.dataset.group] = v; store.set(c.dataset.group, v); }
+    onOptionsChanged(); // re-ticks exactly one box per group
+  }));
+  // does what's typed so far still follow the (new) settings?
+  function fitsSettings(tokens) {
+    const ds = tokens.filter(t => t.t === 'd');
+    if (S.hard && ds.some((t, k) => t.i !== k)) return false; // digits out of order
+    if (!S.m.adv && tokens.some(t => t.v === '^' || t.v === 'r' || t.v === '!')) return false;
+    if (!S.m.join && tokens.some((t, k) => t.t === 'd' && tokens[k + 1] && tokens[k + 1].t === 'd')) return false;
+    return true;
+  }
+  function onOptionsChanged() {
+    renderOptions();
+    const keep = fitsSettings(S.tokens); // keep the sum unless it breaks the new settings
+    if (S.tab === 'unlimited') { // keep the same carriage
+      if (S.revealed) return;
+      // same carriage (settings it can't be solved with are greyed out)
+      if (!keep) { S.tokens = []; S.cur = 0; }
+      S.active = true; feedback(''); renderExpr();
+    }
+    else if (S.active) { // switch mode mid-run: same clock
+      if (!keep) { S.tokens = []; S.cur = 0; }
+      saveProgress(); renderExpr();
+      feedback('');
+    } else showDaily();
+  }
+
+  // board
+  function renderDigits(hidden) {
+    const box = $('digits'); box.innerHTML = '';
+    const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
+    const nextIdx = S.hard ? S.digits.findIndex((_, i) => !usedIdx.has(i)) : -1;
+    const canEasy = S.hard && allowedNow({...cfg(S), diff: 'easy'}) && possible({...cfg(S), diff: 'easy'});
+    S.digits.forEach((d, i) => {
+      const b = document.createElement('button');
+      b.className = 'digit' + (hidden ? ' hidden' : '') + (usedIdx.has(i) ? ' used' : '') + (S.hard && i === nextIdx && S.active ? ' next' : '');
+      b.textContent = hidden ? '' : d;
+      b.disabled = hidden || !S.active || (!usedIdx.has(i) && S.hard && i !== nextIdx && !canEasy); // out of order switches to Easy where it can
+      if (usedIdx.has(i)) b.title = TAP + ' to remove';
+      b.addEventListener('click', () => usedIdx.has(i) ? removeDigit(i) : pushDigit(i));
+      box.appendChild(b);
+    });
+  }
+  // S.cur is the cursor: where the next digit or operator goes (0 = before the first token)
+  function clampCur() { if (S.cur == null || S.cur > S.tokens.length) S.cur = S.tokens.length; if (S.cur < 0) S.cur = 0; }
+  function insertTok(tok) { clampCur(); S.tokens.splice(S.cur, 0, tok); S.cur++; }
+  function backspace() { clampCur(); if (S.cur > 0) { S.tokens.splice(S.cur - 1, 1); S.cur--; } feedback(''); renderExpr(); }
+  function moveCur(to) { if (!S.active) return; S.cur = to; clampCur(); renderExpr(); }
+  function renderExpr() {
+    clampCur();
+    const e = $('expr');
+    if (!S.tokens.length) e.innerHTML = !S.active ? ''
+      : TAP === 'Click' ? '' // computers: just the cursor (added below), they'll type
+      : '<span class="ph">Tap the numbers and symbols to make 10</span>';
+    else {
+      let out = '';
+      S.tokens.forEach((t, k) => {
+        if (S.active && k === S.cur) out += '<span class="caret"></span>';
+        const sym = t.t === 'd' ? String(t.v) : t.v === 'r' ? RAD : SYM[t.v];
+        const spaced = t.t === 'o' && '+-*/'.includes(t.v) && !isNegSign(S.tokens, k);
+        out += '<span class="tk" data-k="' + k + '">' + (spaced ? '&nbsp;' : '') + sym + (spaced ? '&nbsp;' : '') + '</span>';
+      });
+      e.innerHTML = out;
+    }
+    if (S.active && S.cur >= S.tokens.length) e.insertAdjacentHTML('beforeend', '<span class="caret"></span>');
+    // live preview
+    // auto-check: win on 10, red if complete but wrong
+    const p = $('preview'); p.textContent = ''; p.className = 'preview';
+    let solved = false;
+    if (S.tokens.length) {
+      try {
+        const bt = balanceBrackets(S.tokens);
+        const r = evaluate(bt, S.digits, S.m, S.hard);
+        const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
+        p.textContent = '= ' + v;
+        if (r.complete && (!S.hard || r.ordered)) {
+          // solved with brackets filled in: show (and send) the finished sum
+          if (Math.abs(r.value - 10) < EPS && S.active && bt !== S.tokens) { S.tokens = bt; S.cur = bt.length; return renderExpr(); }
+          if (Math.abs(r.value - 10) < EPS) { p.classList.add('ten'); solved = S.active; }
+          else {
+            p.classList.add('miss');
+            const k = S.digits.join('') + ':' + bt.map(t => t.t === 'd' ? 'd' + t.i : t.v).join(''); // a finished sum that misses counts as a wrong try, once
+            if (S.active && S.lastMiss !== k) { S.lastMiss = k; S.tries++; if (timed()) saveProgress(); }
+          }
+        }
+      } catch (err) { // incomplete: no preview, but once all four digits are in, say what's wrong (e.g. a minus sign in front of a number)
+        if (S.tokens.filter(t => t.t === 'd').length === S.digits.length && err && err.message) { p.textContent = err.message; p.classList.add('miss'); }
+      }
+    }
+    $('exprBox').classList.remove('bad');
+    if (S.active) $('exprBox').classList.remove('ok');
+    renderDigits(false);
+    if (solved) win();
+  }
+  function pushDigit(i) {
+    if (!S.active) return;
+    if (S.tokens.some(t => t.t === 'd' && t.i === i)) return;
+    if (S.hard) {
+      const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
+      const nextIdx = S.digits.findIndex((_, k) => !usedIdx.has(k));
+      if (i !== nextIdx && !autoOn('diff', 'easy', 'Switched to Easy')) return; // out of order: Easy, unless that isn't allowed here
+    }
+    clampCur();
+    const last = S.tokens[S.cur - 1], after = S.tokens[S.cur];
+    if (((last && last.t === 'd') || (after && after.t === 'd')) && !S.m.join && !autoOn('join', 'on', 'Joining on')) { feedback('Joining isn\'t available here.', 'info'); return; }
+    const tok = {t: 'd', i, v: S.digits[i]};
+    // no joined number may start with 0 (05, 08): check the run of digits this one would join
+    const run = [...S.tokens.slice(0, S.cur), tok, ...S.tokens.slice(S.cur)];
+    let a = S.cur, b = S.cur;
+    while (a > 0 && run[a - 1].t === 'd') a--;
+    while (b < run.length - 1 && run[b + 1].t === 'd') b++;
+    if (b > a && run[a].v === 0) { toast('Numbers can\'t start with 0'); return; }
+    insertTok(tok);
+    feedback(''); renderExpr();
+  }
+  // tap a used digit to remove it (in Hard, also remove everything after it)
+  function removeDigit(i) {
+    if (!S.active) return;
+    const k = S.tokens.findIndex(t => t.t === 'd' && t.i === i);
+    if (k < 0) return;
+    if (S.hard) { S.tokens = S.tokens.slice(0, k); S.cur = k; }
+    else { S.tokens.splice(k, 1); S.cur = k; } // the next digit tapped fills this gap
+    feedback(''); renderExpr();
+  }
+  // the hint was dropped (Dec 2026, nobody used it); old results may still carry a hint flag
+  // using Joining or an advanced operator turns that setting on (your result still only counts what your answer used)
+  function autoOn(group, v, note) {
+    const next = {...cfg(S), [group]: v};
+    if (!allowedNow(next) || !possible(next)) return false;
+    S[group] = v; store.set(group, v); renderOptions(); toast(note);
+    return true;
+  }
+  // the strictest settings an answer fits: in order → Hard, no ^ √ ! → Simple, no joined digits → no Join
+  function answerCfg(tokens) {
+    const idx = tokens.filter(t => t.t === 'd').map(t => t.i);
+    const joined = tokens.some((t, k) => t.t === 'd' && tokens[k + 1] && tokens[k + 1].t === 'd');
+    return {diff: idx.every((x, k) => x === k) ? 'hard' : 'easy', ops: tokens.some(t => t.t === 'o' && '^r!'.includes(t.v)) ? 'advanced' : 'simple', join: joined ? 'on' : 'off'};
+  }
+  function pushOp(v) {
+    if (!S.active) return;
+    if ((v === '^' || v === 'r' || v === '!') && !S.m.adv && !autoOn('ops', 'advanced', 'Switched to Advanced')) return;
+    insertTok({t: 'o', v}); feedback(''); renderExpr();
+  }
+  function typeDigit(d) {
+    const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
+    if (S.hard) {
+      const nextIdx = S.digits.findIndex((_, k) => !usedIdx.has(k));
+      if (nextIdx >= 0 && S.digits[nextIdx] === d) return pushDigit(nextIdx);
+      const j = S.digits.findIndex((x, k) => x === d && !usedIdx.has(k));
+      if (j >= 0 && allowedNow({...cfg(S), diff: 'easy'})) return pushDigit(j); // switches to Easy
+      if (nextIdx >= 0) feedback('Next digit: ' + S.digits[nextIdx], 'info');
+      return;
+    }
+    const i = S.digits.findIndex((x, k) => x === d && !usedIdx.has(k));
+    if (i >= 0) pushDigit(i);
+  }
+  function submit() {
+    if (!S.active) return;
+    let r;
+    const bt = balanceBrackets(S.tokens);
+    try { r = evaluate(bt, S.digits, S.m, S.hard); }
+    catch (err) { bad(err.message); return; }
+    if (!r.complete) { bad('Use all four digits.'); return; }
+    if (S.hard && !r.ordered) { bad('Hard: use the digits in order.'); return; }
+    if (Math.abs(r.value - 10) > EPS) {
+      const k = S.digits.join('') + ':' + bt.map(t => t.t === 'd' ? 'd' + t.i : t.v).join('');
+      if (S.lastMiss !== k) { S.lastMiss = k; S.tries++; if (timed()) saveProgress(); }
+      const v = Math.abs(r.value - Math.round(r.value)) < EPS ? Math.round(r.value) : +r.value.toFixed(3);
+      bad('That makes ' + v + ', not 10.'); return;
+    }
+    if (bt !== S.tokens) { S.tokens = bt; S.cur = bt.length; renderExpr(); if (!S.active) return; }
+    win();
+  }
+  function bad(msg) { const b = $('exprBox'); b.classList.remove('bad'); void b.offsetWidth; b.classList.add('bad'); feedback(msg, 'incorrect'); }
+
+  $('exprBox').addEventListener('click', e => {
+    if (!S.active) return;
+    const tk = e.target.closest('.tk');
+    if (!tk) { moveCur(S.tokens.length); return; }
+    const r = tk.getBoundingClientRect(), k = Number(tk.dataset.k);
+    moveCur(e.clientX < r.left + r.width / 2 ? k : k + 1);
+  });
+  document.querySelectorAll('#keys .key').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k;
+    if (k === 'clear') { S.tokens = []; S.cur = 0; feedback(''); renderExpr(); }
+    else if (k === 'back') backspace();
+    else if (k === 'enter') submit();
+    else pushOp(k);
+  }));
+  document.addEventListener('keydown', e => {
+    if ($('helpModal').classList.contains('show')) { if (e.key === 'Escape') closeHelp(); return; }
+    if ($('syncModal').classList.contains('show')) { if (e.key === 'Escape') closeSync(); else if (e.key === 'Enter' && document.activeElement === $('syncInput')) linkSync(); return; }
+    if ($('statsModal').classList.contains('show')) { if (e.key === 'Escape') closeStats(); return; }
+    if (S.tab === 'unlimited' && !S.active && (S.solvedU || S.revealed) && e.key === 'Enter') { e.preventDefault(); $('skipBtn').click(); return; }
+    if (!S.active || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (/^[0-9]$/.test(k)) typeDigit(Number(k));
+    else if ('+-*/()^!'.includes(k)) pushOp(k);
+    else if (k === 'x' || k === 'X') pushOp('*');
+    else if (k === 'r' || k === 'R') pushOp('r');
+    else if (k === 'Backspace') backspace();
+    else if (k === 'Delete') { clampCur(); if (S.cur < S.tokens.length) { S.tokens.splice(S.cur, 1); feedback(''); renderExpr(); } }
+    else if (k === 'ArrowLeft') moveCur(S.cur - 1);
+    else if (k === 'ArrowRight') moveCur(S.cur + 1);
+    else if (k === 'Home' || k === 'ArrowUp') moveCur(0);
+    else if (k === 'End' || k === 'ArrowDown') moveCur(S.tokens.length);
+    else if (k === 'Escape') { S.tokens = []; S.cur = 0; feedback(''); renderExpr(); }
+    else if (k === 'Enter') submit();
+    else return;
+    e.preventDefault();
+  });
+
+  // timer
+  function startTimer() {
+    clearInterval(S.tick);
+    const upd = () => {
+      $('timer').textContent = fmtTime(Date.now() - S.start);
+      if (timed() && S.active && Date.now() - (S.lastSave || 0) > 5000) { S.lastSave = Date.now(); saveProgress(); }
+    };
+    upd(); S.tick = setInterval(upd, 250);
+  }
+  function stopTimer() { clearInterval(S.tick); S.tick = null; }
+  // The daily clock only runs while the page is open and showing
+  function pauseDaily() { if (!timed() || !S.active || S.pausedAt) return; S.pausedAt = Date.now(); stopTimer(); saveProgress(); }
+  function resumeDaily() { if (!S.pausedAt) return; S.start += Date.now() - S.pausedAt; S.pausedAt = null; if (timed() && S.active) startTimer(); saveProgress(); }
+  document.addEventListener('visibilitychange', () => document.hidden ? pauseDaily() : resumeDaily());
+  addEventListener('pagehide', pauseDaily);
+  addEventListener('pageshow', resumeDaily);
+
+  const timed = () => S.tab !== 'unlimited'; // daily and archive: timed, one carriage a day
+
+  // archive: every past daily, newest first
+  const dateOf = n => new Date(Date.parse(LAUNCH + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const shortDate = d => { const t = new Date(d + 'T00:00:00Z'), f = o => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...o}).format(t); return f({weekday: 'short'}) + ' ' + t.getUTCDate() + ' ' + f({month: 'short'}) + ' ' + String(t.getUTCFullYear()).slice(2); };
+  // difficulty is the same forever for a day, so keep it rather than work it out each visit (key changes if the ratings are recalibrated)
+  // difficulty is hidden until real solve times can rate puzzles (flip to true to show it again)
+  const SHOW_DIFF = false;
+  const DKEY = 'diffs_' + hashStr(JSON.stringify([TIER_RANKS, DIFF_RANKS, 'sum10', 'lean20', 'brackets'])).toString(36);
+  function diffOf(d) {
+    const c = store.get(DKEY, {});
+    if (c[d] == null) { c[d] = predictedDifficulty(dailyDigits(d)); store.set(DKEY, c); }
+    return c[d];
+  }
+  function showArchive() {
+    stopTimer(); S.active = false; S.practice = false; S.base = null;
+    ['dailyStart', 'dailyResult', 'board', 'settings', 'dailyBtns', 'unlimitedLine', 'unlimitedBtns'].forEach(id => $(id).classList.add('hidden-el'));
+    const list = $('archiveList'), last = dayNumber(S.today) - 1;
+    const arch = store.get('archive', {}), daily = dailyAll(), cached = store.get(DKEY, {});
+    list.innerHTML = last < 0 ? '<p class="arch-empty">Past puzzles show up here.</p>' : '';
+    const todo = [];
+    for (let n = last; n >= 0; n--) {
+      const d = dateOf(n), rec = arch[d] || daily[d];
+      const res = !rec ? '' : rec.solved ? fmtTime(levelsOf(rec)[0].time) : 'gave up';
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'arch-row';
+      b.innerHTML = '<span class="arch-n">#' + n + '</span><span class="arch-date">' + shortDate(d) + '</span>'
+        + '<span class="arch-diff">' + (SHOW_DIFF && cached[d] != null ? cached[d] + '%' : '') + '</span>'
+        + '<span class="arch-res' + (rec ? rec.solved ? ' ok' : ' no' : '') + '">' + res + '</span>';
+      b.addEventListener('click', () => { S.day = d; showDaily(); scrollTo(0, 0); });
+      list.appendChild(b);
+      if (SHOW_DIFF && cached[d] == null) todo.push([d, b.querySelector('.arch-diff')]);
+    }
+    list.classList.remove('hidden-el');
+    // fill in uncached difficulties a few at a time so the list shows straight away
+    (function fill() {
+      if (!todo.length || list.classList.contains('hidden-el')) return;
+      for (const [d, el] of todo.splice(0, 4)) el.textContent = diffOf(d) + '%';
+      setTimeout(fill, 0);
+    })();
+  }
+
+  // daily
+  // daily results: {date: rec}, one per day; rec records the mode you finished in
+  function dailyAll() { return store.get('daily3', {}); }
+  // archive plays are kept apart from dailies (no streak); its in-progress run too
+  const RKEY = () => S.tab === 'archive' ? 'archive' : 'daily3', PKEY = () => S.tab === 'archive' ? 'archProgress' : 'progress';
+  // archive: your archive result, else the one from playing it on the day
+  function dailyRecord() {
+    const r = (S.tab === 'archive' && store.get('archive', {})[S.day]) || dailyAll()[S.day] || null;
+    // a day's carriage was swapped after you played it: start fresh
+    return r && r.digits && S.digits.length && r.digits !== S.digits.join('') ? null : r;
+  }
+  function saveProgress() { if (S.practice) return; store.set(PKEY(), {date: S.day, elapsed: (S.pausedAt || Date.now()) - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, base: S.base || null, hint: !!S.hint, hintAt: S.hintAt != null ? S.hintAt : null, digits: S.digits.join('')}); }
+  function showDaily() {
+    S.shareLevel = null;
+    const arch = S.tab === 'archive';
+    if (!arch) S.day = S.today;
+    $('archiveList').classList.add('hidden-el');
+    $('dailyResult').querySelectorAll('#resNext, .divider, :scope > .stats').forEach(e => e.classList.toggle('hidden-el', arch)); // streak stats are dailies only
+    $('cRateLbl').textContent = arch ? 'Solved' : 'Solved today';
+    S.digits = dailyDigits(S.day);
+    const n = dayNumber(S.day);
+    const diffPct = SHOW_DIFF ? diffOf(S.day) : null;
+    $('carriageLabel').innerHTML = 'daily carriage #' + n + (SHOW_DIFF ? ' | difficulty <b>' + diffPct + '%</b>' : '');
+    $('resDiff').innerHTML = SHOW_DIFF ? 'Difficulty <b>' + diffPct + '%</b>' : ''; $('resDiff').classList.toggle('hidden-el', !SHOW_DIFF);
+    document.querySelector('.carriage-meta').classList.remove('hidden-el');
+    $('dailyStartTitle').textContent = 'daily carriage #' + n;
+    $('dailyDiff').innerHTML = SHOW_DIFF ? (arch ? shortDate(S.day) + ' | ' : '') + 'Difficulty <b>' + diffPct + '%</b>' : arch ? shortDate(S.day) : '';
+    $('timerLabel').textContent = 'Daily';
+    document.querySelector('.timer-wrap').classList.remove('hidden-el');
+    $('unlimitedLine').classList.add('hidden-el');
+    $('unlimitedBtns').classList.add('hidden-el');
+    const rec = dailyRecord();
+    const prog = store.get(PKEY(), null);
+    S.tokens = []; S.cur = 0; feedback('');
+    if (prog && prog.date === S.day && (!prog.digits || prog.digits === S.digits.join(''))) {
+      // resume an in-progress run (refreshing doesn't reset the clock)
+      setCfg(prog); S.start = Date.now() - (prog.elapsed != null ? prog.elapsed : Date.now() - prog.start); S.pausedAt = null; S.tries = prog.tries; S.base = prog.base || null; S.hint = !!prog.hint; S.hintAt = prog.hintAt != null ? prog.hintAt : null;
+      beginDailyBoard();
+    } else if (rec) {
+      S.active = false; stopTimer(); S.base = null;
+      setCfg(rec);
+      $('timer').textContent = rec.solved ? fmtTime(rec.time) : '–';
+      $('dailyStart').classList.add('hidden-el');
+      $('board').classList.add('hidden-el');
+      showResult(rec);
+    } else {
+      S.active = false; stopTimer(); $('timer').textContent = '0:00';
+      setCfg(dailyStart(S.digits));
+      $('dailyStart').classList.remove('hidden-el');
+      $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
+      $('board').classList.add('hidden-el'); renderA2hs();
+    }
+    renderOptions(); renderStats();
+  }
+  function beginDailyBoard() {
+    S.active = true;
+    $('dailyStart').classList.add('hidden-el');
+    $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
+    $('board').classList.remove('hidden-el');
+    $('dailyBtns').classList.remove('hidden-el'); renderA2hs(); resetGiveUp();
+    startTimer(); renderOptions(); renderExpr();
+  }
+  $('dailyStartBtn').addEventListener('click', () => {
+    S.start = Date.now(); S.tries = 0; S.hint = false; S.hintAt = null; saveProgress(); beginDailyBoard();
+    // today's daily started: logged so dailies left unfinished show up in the solve rate
+    if (S.tab === 'daily') try { fetch(API + '/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), pwa: pwa()}), keepalive: true}).catch(() => {}); } catch (e) {}
+  });
+  // confirm with a second tap (confirm() is blocked in some browsers)
+  // on a Play again run (today's result already in) it's View results instead: one tap, back to the result
+  const replaying = () => !!(S.base || S.practice);
+  $('giveUpBtn').addEventListener('click', () => {
+    const b = $('giveUpBtn');
+    if (replaying()) { resetGiveUp(); if (window.gcEvent) gcEvent('View results'); finishDaily(false); return; }
+    if (!b.classList.contains('confirm')) {
+      b.classList.add('confirm'); b.textContent = TAP + ' again to give up';
+      clearTimeout(b._t); b._t = setTimeout(resetGiveUp, 3000);
+      return;
+    }
+    resetGiveUp(); if (window.gcEvent) gcEvent('Gave up'); finishDaily(false);
+  });
+  function resetGiveUp() { const b = $('giveUpBtn'); clearTimeout(b._t); b.classList.remove('confirm'); b.textContent = replaying() ? 'View results' : 'Give up'; }
+  // add to home screen, phones only (not once installed): under Start, under the buttons while playing (any tab), and under a daily's result.
+  // each ×: first hides that one for the day, after that for a week; × on two of them on the same day hides them all for a week
+  let installEvt = null;
+  const A2HS = ['a2hs', 'a2hsPlay', 'a2hsStart'].map(id => $(id));
+  // the result one keeps its original keys so earlier ×s still count
+  const a2Key = (el, k) => el.dataset.k === 'res' ? 'a2hs' + k : el.dataset.k === 'start' ? 'a2hsStart' + k : 'a2hsPlay' + k;
+  const a2hideAll = () => A2HS.forEach(el => el.classList.add('hidden-el'));
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+  addEventListener('appinstalled', () => { installEvt = null; a2hideAll(); });
+  function renderA2hs() {
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+    A2HS.forEach(el => {
+      const hidden = installed || !phone || Date.now() < store.get(a2Key(el, 'HideUntil'), 0) || store.get(a2Key(el, 'HideDay'), '') === S.today;
+      el.classList.toggle('hidden-el', hidden); el.querySelector('.a2hs-how').classList.add('hidden-el');
+    });
+  }
+  // iPhone steps by browser and iOS version (iOS 26 added "View More" to the share sheet). Safari 26 reports an old
+  // iOS version in its user agent, but its Version/ number matches iOS; other browsers report the real iOS version
+  function iosSteps() {
+    const ua = navigator.userAgent, other = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
+    const m = other ? ua.match(/OS (\d+)_/) : ua.match(/Version\/(\d+)/);
+    const more = m && +m[1] >= 26 ? ' › View More' : '';
+    if (/CriOS/.test(ua)) return 'Tap Chrome\'s Share button (in the address bar)' + more + ' › scroll down › Add to Home Screen';
+    if (other) return 'In your browser\'s menu: Share' + more + ' › Add to Home Screen';
+    return more ? 'Tap the menu button next to Safari\'s address bar › Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
+  }
+  A2HS.forEach(el => {
+    const how = el.querySelector('.a2hs-how');
+    el.querySelector('.a2hs-btn').addEventListener('click', async () => {
+      if (window.gcEvent) gcEvent(el.dataset.k === 'play' ? 'Home screen (playing)' : el.dataset.k === 'start' ? 'Home screen (start)' : 'Home screen');
+      if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') a2hideAll(); installEvt = null; return; }
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      // apps' built-in browsers (Instagram, Facebook, TikTok...) can't add to the home screen; Safari, Chrome, Edge and Firefox can
+      const inApp = /FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(navigator.userAgent);
+      how.textContent = inApp ? 'Open this page in ' + (ios ? 'Safari' : 'your browser') + ' first, then Add to Home Screen'
+        : ios ? iosSteps() : 'Open your browser menu, then Add to Home screen';
+      how.classList.remove('hidden-el');
+    });
+    el.querySelector('.a2hs-x').addEventListener('click', () => {
+      const n = store.get(a2Key(el, 'Hides'), 0) + 1; store.set(a2Key(el, 'Hides'), n);
+      if (n === 1) store.set(a2Key(el, 'HideDay'), S.today); else store.set(a2Key(el, 'HideUntil'), Date.now() + 7 * 864e5);
+      store.set(a2Key(el, 'XDay'), S.today);
+      if (A2HS.some(o => o !== el && store.get(a2Key(o, 'XDay'), '') === S.today)) { const t = Date.now() + 7 * 864e5; A2HS.forEach(o => store.set(a2Key(o, 'HideUntil'), t)); a2hideAll(); }
+      el.classList.add('hidden-el');
+    });
+  });
+  function finishDaily(solved, elapsed, answer, raw) {
+    S.shareLevel = null; S.ansIdx = 0; // a new result: show the first solve again
+    if (!solved && (S.base || S.practice)) { // gave up on a Play again run: keep the earlier result
+      if (S.base) { store.set(PKEY(), null); const all = store.get(RKEY(), {}); if (all[S.day] && all[S.day].solved) { all[S.day].total = Date.now() - S.start; store.set(RKEY(), all); } }
+      S.base = null; S.practice = false; S.active = false; stopTimer();
+      const prev = dailyRecord(); setCfg(prev);
+      $('timer').textContent = prev.solved ? fmtTime(prev.time) : '–';
+      $('board').classList.add('hidden-el');
+      showResult(prev); renderOptions(); renderStats();
+      return;
+    }
+    const prev = S.base ? dailyRecord() : null;
+    S.base = null;
+    if (solved && raw) { // count the strictest settings your answer fits, e.g. Advanced on but only + used → Simple
+      const a = answerCfg(S.tokens);
+      if (label(a) !== label(S)) { setCfg(a); toast('Counted as ' + label(a)); }
+    }
+    const rec = {solved, time: elapsed != null ? elapsed : Date.now() - S.start, tries: S.tries, diff: S.diff, ops: S.ops, join: S.join, digits: S.digits.join('')};
+    if (prev ? prev.at : true) rec.at = (prev && prev.at) || Date.now(); // when it was first finished (sync keeps the first attempt)
+    if (S.hint) rec.hint = true;
+    if (S.hint && S.hintAt != null) rec.hintMs = S.hintAt; // how far in the hint was used (for stats)
+    if (answer) rec.answer = answer;
+    if (prev) { if (prev.raw) rec.raw = prev.raw; if (prev.sent) rec.sent = prev.sent; if (prev.hintMs != null) rec.hintMs = prev.hintMs; else delete rec.hintMs; } // stats use the first solve of the day
+    else if (raw) rec.raw = raw;
+    // Play again: each setting solved today is a share option, with the total clock time it was first solved at;
+    // another answer on a setting already solved is added to that setting's answers (its time and the share stay)
+    let note = '';
+    if (solved && prev && prev.solved) {
+      const lv = levelsOf(prev).map((l, i) => ({...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && prev.raw ? [prev.raw] : [])}));
+      const same = lv.find(l => label(l) === label(rec));
+      // the same sums in a different order count as the same answer (as in the stats)
+      const key = canonKey(raw), keyOf = (l, k) => canonKey(l.raws[k] || textToRaw(l.answers[k]));
+      const seen = key && lv.some(l => l.answers.some((a, k) => keyOf(l, k) === key));
+      const idx = same ? same.answers.findIndex((a, k) => a === rec.answer || (key && keyOf(same, k) === key)) : -1;
+      if (!same) { lv.push({...cfg(rec), time: rec.time, answer: rec.answer, answers: [rec.answer], raws: [raw], ...(rec.hint ? {hint: true} : {})}); S.shareLevel = lv.length - 1; note = seen ? 'New setting | same answer, reordered' : 'New setting'; }
+      else if (idx < 0) { same.answers.push(rec.answer); same.raws[same.answers.length - 1] = raw; (same.times = same.times || [])[same.answers.length - 1] = rec.time; /* clock time it was found */ S.shareLevel = lv.indexOf(same); S.ansIdx = same.answers.length - 1; note = 'New answer'; }
+      else { S.shareLevel = lv.indexOf(same); S.ansIdx = idx; note = same.answers[idx] === rec.answer ? 'Already found' : 'Same answer, reordered'; }
+      Object.assign(rec, {levels: lv, total: rec.time, time: lv[0].time, hint: lv[0].hint, answer: lv[0].answer});
+      if (!lv[0].hint) delete rec.hint;
+    }
+    const all = store.get(RKEY(), {}); all[S.day] = rec; store.set(RKEY(), all); store.set(PKEY(), null);
+    S.active = false; stopTimer();
+    if (solved) $('timer').textContent = fmtTime(rec.time);
+    $('board').classList.add('hidden-el');
+    showResult(rec); renderOptions(); renderStats(); syncSoon();
+    if (note) answerToast(note, raw, rec);
+  }
+  // Play again: save the new answer (not part of the first-solve stats) and say how many others found it
+  function answerToast(note, raw, c) {
+    if (note === 'Already found' || note.includes('reordered') || !raw) return toast(note);
+    fetch(API + '/extra', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({day: S.day, device: deviceId(), answer: raw, diff: c.diff, ops: c.ops, join: c.join, time: c.total != null ? c.total : null})})
+      .then(r => r.ok ? r.json() : null).catch(() => null).then(a => {
+        delete foundCache[S.day + raw]; if (!$('community').classList.contains('hidden-el')) showFound(S.day, raw); // now counts this answer
+        if (!a || a.others == null) return toast(note);
+        toast(!a.others ? 'Nobody else has found this answer yet' : a.others + (a.others === 1 ? ' other player' : ' other players') + ' found this answer');
+      });
+  }
+  // today's numbers from everyone (make10-stats worker on Cloudflare)
+  const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787' : 'https://api.make10game.com';
+  // 1 when playing from the home screen icon
+  const pwa = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 1 : 0;
+  function deviceId() {
+    let id = store.get('device', null);
+    if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, '').slice(0, 24); store.set('device', id); }
+    return id;
+  }
+  // answer as tile positions and operators, e.g. '0+1*(2-3)', so the server can check it
+  function rawAnswer() { return S.tokens.map(t => t.t === 'd' ? String(t.i) : t.v).join(''); }
+  function sendResult(day, rec) {
+    const first = levelsOf(rec)[0];
+    return fetch(API + '/result', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+      day, device: deviceId(), solved: rec.solved,
+      time: rec.solved ? first.time : rec.time, // gave up: how long they tried
+      answer: rec.raw || null,
+      diff: first.diff, ops: first.ops, join: first.join, hint_ms: rec.hintMs != null ? rec.hintMs : null, tries: rec.tries != null ? rec.tries : null, pwa: pwa()})})
+      .then(r => r.json().then(j => {
+        if (r.ok || r.status === 400) { const all = dailyAll(); if (all[day]) { all[day].sent = 2; store.set('daily3', all); } } // 400: the server won't take it, so stop retrying
+        return r.ok ? j : null;
+      }));
+  }
+  function loadCommunity(rec) {
+    const day = S.day, tab = S.tab, box = $('community');
+    if (tab !== 'archive' && !rec.sent && !rec.raw && rec.solved) { box.classList.add('hidden-el'); return; } // finished before stats existed
+    // sent before 2 Dec 2026 counts; from then, only sent: 2 (a bug dropped answers from 00:52 to 09:10 that day, so resend those)
+    const sent = rec.sent === 2 || (rec.sent && day < '2026-12-02');
+    const req = sent || tab === 'archive' // archive: the day's numbers (closed days don't take new results)
+      ? fetch(API + '/stats?day=' + day + '&device=' + deviceId()).then(r => r.ok ? r.json() : null)
+      : sendResult(day, rec);
+    req.then(st => { if (st && S.day === day && S.tab === tab) renderCommunity(st, rec); else box.classList.add('hidden-el'); })
+       .catch(() => box.classList.add('hidden-el'));
+  }
+  const MIN_PLAYERS = 5; // too few players and the numbers mean nothing
+  function renderCommunity(st, rec) {
+    const box = $('community');
+    if (!st.players || st.players < MIN_PLAYERS) { box.classList.add('hidden-el'); return; }
+    box.classList.remove('hidden-el');
+    const mine = rec.solved && st.answerShare != null;
+    $('cFast').classList.toggle('hide', !mine); $('cRare').classList.toggle('hide', !mine);
+    $('community').querySelector('.stats').classList.toggle('c1', !mine);
+    if (mine) {
+      const hint = !!levelsOf(rec)[0].hint; // stats use the first solve of the day
+      $('cFastNum').textContent = (st.fasterThan == null ? '1st' : st.fasterThan + '%') + (hint ? '*' : '');
+      $('cFast').title = hint ? '* with a hint' : '';
+      $('cFastLbl').textContent = st.fasterThan == null ? 'To solve today' : 'Faster than';
+      // the answer on show (Play again answers can be flipped through): share of today's solvers who found it
+      const raw = shownRaw(rec), day = S.day;
+      $('cRareNum').textContent = raw === rec.raw ? st.answerShare + '%' : '–';
+      if (raw && st.solved) showFound(day, raw);
+    }
+    $('cRateNum').textContent = st.solveRate == null ? '–' : st.solveRate + '%';
+    $('cPlayers').textContent = st.players.toLocaleString() + (st.players === 1 ? ' player' : ' players');
+    // fewer, wider bars while there are few players, so the chart isn't mostly gaps
+    const g = st.players < 40 ? 2 : 1, raw = st.histogram;
+    const h = {step: raw.step * g, mine: raw.mine == null ? null : Math.floor(raw.mine / g),
+      counts: Array.from({length: Math.ceil(raw.counts.length / g)}, (_, i) => raw.counts.slice(i * g, i * g + g).reduce((x, y) => x + y, 0))};
+    const n = h.counts.length, top = Math.max(1, ...h.counts), w = 240 / n;
+    $('cCurve').innerHTML = h.counts.map((c, i) => {
+      const bh = c ? Math.max(3, 54 * c / top) : 1;
+      return '<rect' + (i === h.mine ? ' class="me"' : '') + ' x="' + (i * w + 1.5).toFixed(1) + '" y="' + (56 - bh).toFixed(1) + '" width="' + (w - 3).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2"/>';
+    }).join('');
+    $('cAxisMax').textContent = fmtTime(h.step * (n - 1)) + '+';
+  }
+  function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer, ...(r.hint ? {hint: true} : {})}]; }
+  // which solved setting the result card (answer + share text) is showing; defaults to the first solve
+  function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel || 0, lv.length - 1)]; }
+  function shownRaw(rec) {
+    if (!rec || !rec.solved) return null;
+    const pick = pickedLevel(rec), raws = pick.raws || (!(S.shareLevel > 0) ? [rec.raw] : []);
+    const i = Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1);
+    return raws[i] || textToRaw(answersOf(pick, rec)[i]); // answers saved before raws were kept
+  }
+  // '9 − 5 + 3 × 2' back to tile positions, e.g. '2-3+0*1' (a repeated digit takes the next unused tile)
+  function textToRaw(text) {
+    if (!text) return null;
+    const op = {}; Object.keys(SYM).forEach(k => { op[SYM[k]] = k; });
+    const used = new Set(); let out = '';
+    for (const c of text.replace(/\s/g, '')) {
+      if (/\d/.test(c)) { const i = S.digits.findIndex((d, k) => String(d) === c && !used.has(k)); if (i < 0) return null; used.add(i); out += i; }
+      else if (op[c]) out += op[c]; else return null;
+    }
+    return out;
+  }
+  // an answer's key for 'same answer, different order' (worker/src/canon.js, kept in step)
+  const canonKey = (() => {
+    function tokensFrom(answer, digits) {
+      if (typeof answer !== 'string' || answer.length > 40 || !/^[0-3+\-*/^r!()]+$/.test(answer)) return null;
+      return [...answer].map(c => /[0-3]/.test(c) ? {t: 'd', i: +c, v: digits[+c]} : {t: 'o', v: c});
+    }
+
+    function parse(tokens) {
+      const items = [];
+      for (const tk of tokens) {
+        const last = items[items.length - 1];
+        if (tk.t === 'd' && last && last.t === 'n') { last.s += tk.v; continue; }
+        if (last && ((tk.t === 'd' && last.v === ')') || ((tk.v === '(' || tk.v === 'r') && (last.t === 'n' || last.v === ')' || last.v === '!')))) items.push({t: 'o', v: '*'}); // like a calculator: 3(6), 3√4 multiply
+        items.push(tk.t === 'd' ? {t: 'n', s: String(tk.v)} : tk);
+      }
+      let pos = 0;
+      const peek = () => items[pos], is = v => peek() && peek().t === 'o' && peek().v === v;
+      function expr() {
+        let n = term();
+        while (is('+') || is('-')) { const o = items[pos++].v; n = {op: o, a: n, b: term()}; }
+        return n;
+      }
+      function term() {
+        let n = neg();
+        while (is('*') || is('/')) { const o = items[pos++].v; n = {op: o, a: n, b: neg()}; }
+        return n;
+      }
+      function neg() { if (is('-')) { pos++; return {op: 'neg', a: neg()}; } return power(); }
+      function power() {
+        const b = root();
+        if (is('^')) { pos++; return {op: '^', a: b, b: power()}; }
+        return b;
+      }
+      function root() {
+        if (is('r')) { pos++; return {op: 'r', a: root()}; }
+        let n = primary();
+        while (is('!')) { pos++; n = {op: '!', a: n}; }
+        return n;
+      }
+      function primary() {
+        const x = items[pos++];
+        if (!x) throw new Error('bad');
+        if (x.t === 'n') return {num: String(Number(x.s))};
+        if (x.v === '(') { const n = expr(); if (!is(')')) throw new Error('bad'); pos++; return n; }
+        throw new Error('bad');
+      }
+      const n = expr();
+      if (pos !== items.length) throw new Error('bad');
+      return n;
+    }
+
+    // flatten a chain of + and − (or × and ÷) into signed parts, then sort them
+    function chain(n, ops, sign, out) {
+      if (n.op === 'neg' && ops === '+-') chain(n.a, ops, !sign, out); // −x + 4 is the same answer as 4 − x
+      else if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
+      else if (n.op === ops[1]) { chain(n.a, ops, sign, out); chain(n.b, ops, !sign, out); }
+      else out.push((sign ? '' : '~') + key(n));
+      return out;
+    }
+    function key(n) {
+      if (n.num != null) return n.num;
+      if (n.op === '+' || n.op === '-' || n.op === 'neg') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
+      if (n.op === '*' || n.op === '/') return '{' + chain(n, '*/', true, []).sort().join(',') + '}';
+      if (n.op === '^') return 'p(' + key(n.a) + ',' + key(n.b) + ')';
+      if (n.op === 'r') return 'r(' + key(n.a) + ')';
+      return 'f(' + key(n.a) + ')';
+    }
+
+    function canonical(tokens) {
+      try { return key(parse(tokens)); } catch { return null; }
+    }
+    return raw => raw ? canonical(tokensFrom(raw, S.digits) || []) : null;
+  })();
+  // flipping through saved answers: say so when the one on show is another one reordered (same stats)
+  function reorderedNote(rec) {
+    const raw = shownRaw(rec), key = canonKey(raw); if (!key) return;
+    const others = levelsOf(rec).flatMap((l, li) => answersOf(l, rec).map((a, k) => ({raw: (l.raws || (li === 0 ? [rec.raw] : []))[k] || textToRaw(a)})));
+    if (others.filter(o => canonKey(o.raw) === key).length > 1) toast('Same answer, reordered');
+  }
+  const foundCache = {}, foundNow = {}; // foundNow: the latest /found reply for each answer, for the share text
+  function showFound(day, raw) {
+    foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) $('cRareNum').textContent = Math.round(100 * f.found / f.solvers) + '%'; });
+  }
+  function foundShare(day, raw) {
+    const k = day + raw;
+    if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId()).then(r => r.ok ? r.json() : null).catch(() => null)
+      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && igCache) prepIg(); } return f; });
+    return foundCache[k];
+  }
+  function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
+  // gave up: every answer, one at a time (tap for the next), like Show answer in unlimited
+  function showGaveUpAnswer() {
+    const a = S.gaveUpAnswers || [], n = a.length, el = $('resSolution');
+    el.classList.toggle('more', n > 1);
+    el.innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (S.gaveUpIdx + 1) + ' of ' + n + ' | ' + TAP.toLowerCase() + ' for another</div>' : '') + richExpr(prettyExpr(a[S.gaveUpIdx] || '') + ' = 10');
+  }
+  $('resSolution').addEventListener('click', () => {
+    const rec = dailyRecord(); if (!rec || S.active) return;
+    if (rec.solved) { const n = answersOf(pickedLevel(rec), rec).length; if (n > 1) { S.ansIdx = ((S.ansIdx || 0) + 1) % n; showResult(rec); reorderedNote(rec); } return; }
+    const n = (S.gaveUpAnswers || []).length; if (n < 2) return;
+    S.gaveUpIdx = (S.gaveUpIdx + 1) % n; showGaveUpAnswer();
+  });
+  function showResult(rec) {
+    const box = $('dailyResult'); box.classList.remove('hidden-el');
+    renderA2hs();
+    $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
+    $('harderBtn').textContent = rec.solved ? 'Play again' : 'Play anyway';
+    $('shareBox').classList.add('hidden-el');
+    renderIg(rec);
+    const modeTxt = label(rec);
+    if (rec.solved) {
+      $('resTitle').textContent = 'you made10';
+      const lv = levelsOf(rec), pick = pickedLevel(rec);
+      $('resSub').innerHTML = lv.length > 1
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + (l.hint ? '*' : '') + '</b></button>').join('')
+        : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
+      const all = answersOf(pick, rec), n = all.length, i = Math.min(S.ansIdx || 0, n - 1), ans = all[i];
+      $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', n > 1);
+      if (ans) $('resSolution').innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (i + 1) + ' of ' + n + ' | ' + TAP.toLowerCase() + ' for another</div>' : '') + richExpr(ans + ' = 10');
+    } else {
+      $('resTitle').textContent = 'gave up';
+      $('resSub').innerHTML = 'Carriage <b>' + S.digits.join(' ') + '</b> | ' + modeTxt;
+      $('resSolution').classList.remove('hidden-el');
+      // an answer on their settings, or else on the nearest looser one that has one
+      const tries = [cfg(rec), {...cfg(rec), ops: 'advanced'}, {...cfg(rec), diff: 'easy'}, {diff: 'easy', ops: 'advanced', join: 'off'}, {diff: 'easy', ops: 'advanced', join: 'on'}];
+      let ans = []; for (const t of tries) { ans = allAnswers(S.digits, modeOf(t), t.diff === 'hard'); if (ans.length) break; }
+      S.gaveUpAnswers = ans; S.gaveUpIdx = 0; showGaveUpAnswer();
+    }
+    $('sharePreview').textContent = shareText(); $('sharePreview').classList.remove('hidden-el');
+    loadCommunity(rec);
+  }
+  function streaks(all) {
+    const dates = Object.keys(all).filter(d => all[d].solved).sort();
+    let max = 0, run = 0, prev = null;
+    for (const d of dates) { run = prev && dayNumber(d) - dayNumber(prev) === 1 ? run + 1 : 1; max = Math.max(max, run); prev = d; }
+    const last = dates[dates.length - 1];
+    const gap = last ? dayNumber(S.today) - dayNumber(last) : 99;
+    return {cur: gap <= 1 ? run : 0, max};
+  }
+  function renderStats() {
+    const all = dailyAll(), st = streaks(all);
+    const times = Object.values(all).filter(r => r.solved).map(r => r.time);
+    const set = (k, v) => document.querySelectorAll('[data-stat="' + k + '"]').forEach(e => { e.textContent = v; });
+    set('played', Object.keys(all).length); set('streak', st.cur); set('max', st.max);
+    set('best', times.length ? fmtTime(Math.min(...times)) : '–');
+    // badges: how many times each was earned (dailies and archive, on this device); two unique answers in a day count as two
+    const b = Object.values(store.get('badges', {}));
+    ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeCount(d[k]), 0)));
+  }
+  // reads a raw answer (digit slots 0-3, + - * / ( ) ^ r !) as a tree: 3+ advanced moves, or 2 stacked
+  function isFancy(raw) {
+    let i = 0; const pk = () => raw[i], ADV = {'^': 1, 'r': 1, '!': 1};
+    const expr = () => { let n = term(); while (pk() === '+' || pk() === '-') { i++; n = {k: [n, term()]}; } return n; };
+    const term = () => { let n = pw(); for (;;) { if (pk() === '*' || pk() === '/') { i++; n = {k: [n, pw()]}; } else if (pk() === '(' || pk() === 'r' || (/\d/.test(pk() || '') && raw[i - 1] === ')')) n = {k: [n, pw()]}; else return n; } };
+    const pw = () => { const b = un(); if (pk() === '^') { i++; return {op: '^', k: [b, pw()]}; } return b; };
+    const un = () => { if (pk() === '-') { i++; return {k: [un()]}; } if (pk() === 'r') { i++; return {op: 'r', k: [un()]}; } return post(); };
+    const post = () => { let n = prim(); while (pk() === '!') { i++; n = {op: '!', k: [n]}; } return n; };
+    const prim = () => { if (pk() === '(') { i++; const n = expr(); if (pk() === ')') i++; return n; } let d = 0; while (/\d/.test(pk() || '')) { i++; d++; } if (!d) throw 0; return {}; };
+    try {
+      const t = expr(); let moves = 0, stacked = false;
+      (function walk(x, inAdv) { const adv = ADV[x.op]; if (adv) { moves++; if (inAdv) stacked = true; } (x.k || []).forEach(c => walk(c, adv)); })(t, false);
+      return moves >= 3 || (moves >= 2 && stacked);
+    } catch (e) { return (raw.match(/[\^r!]/g) || []).length >= 3; }
+  }
+  // remember a badge the share text has shown: once per answer for each kind (Found them all once per day).
+  // stored per day as a list of answer keys; an older 1 (one per day) is taken to be the answer seen first
+  function badgeCount(v) { return Array.isArray(v) ? v.length : v ? 1 : 0; }
+  function earnBadges(day, got, key) {
+    const all = store.get('badges', {}), d = all[day] || {};
+    let changed = false;
+    for (const k of Object.keys(got)) {
+      if (!got[k]) continue;
+      const id = k === 'all' ? 'all' : key;
+      if (d[k] === 1) { d[k] = [id]; changed = true; continue; }
+      const list = Array.isArray(d[k]) ? d[k] : [];
+      if (!list.includes(id)) { d[k] = list.concat(id); changed = true; }
+    }
+    if (changed) { all[day] = d; store.set('badges', all); }
+  }
+  // '1m 20s' rather than '1:20' so phones don't read it as a time of day
+  function shareTime(ms) { const t = Math.floor(ms / 1000), m = Math.floor(t / 60), x = t % 60; return m ? m + 'm ' + x + 's' : x + 's'; }
+  // every answer the game knows for today's carriage, on any setting (the list Show answer goes through), as answer keys
+  const allKeysCache = {};
+  function allAnswerKeys() {
+    const d = S.digits.join('');
+    if (!allKeysCache[d]) allKeysCache[d] = new Set(allAnswers(S.digits, {adv: true, join: true}, false, 999)
+      .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
+    return allKeysCache[d];
+  }
+  function shareText(withLink = true) {
+    const rec = dailyRecord(); if (!rec) return '';
+    const lv = rec.solved ? levelsOf(rec) : null;
+    const pick = lv ? pickedLevel(rec) : null;
+    const top = cfg(pick || rec); // the level picked on the result card (hardest by default)
+    const keycaps = S.digits.map(d => d + '\uFE0F\u20E3').join('');
+    // the answer on show: share the clock time it was found, and if it wasn't your first, which answer it was
+    // (counted across settings in the order found; the same sum reordered counts once)
+    let shareMs = pick && pick.time, nth = 0, allFound = false;
+    if (lv) {
+      const keyOf = (l, i, k) => { const a = answersOf(l, rec)[k], raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || (a && textToRaw(a)); return (raw && canonKey(raw)) || a; };
+      const timeOf = (l, k) => k === 0 ? l.time : (l.times && l.times[k]);
+      const first = new Map(); // answer -> earliest time found
+      // an answer saved before times were kept counts as found just after the one before it on that setting
+      lv.forEach((l, i) => { let prev = 0; answersOf(l, rec).forEach((a, k) => { const t0 = timeOf(l, k), t = t0 != null ? t0 : prev + 0.001, key = keyOf(l, i, k); prev = t; if (!first.has(key) || t < first.get(key)) first.set(key, t); }); });
+      const pi = Math.min(S.shareLevel || 0, lv.length - 1), ai = Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1);
+      const t = timeOf(pick, ai), key = keyOf(pick, pi, ai);
+      const ft = first.get(key); if (t != null) {
+        shareMs = ft; nth = [...first.values()].filter(x => x <= ft).length;
+        // every answer the game knows for this carriage (any setting) found by then: that replaces the count
+        const all = allAnswerKeys(), upTo = new Set([...first].filter(([k, x]) => x <= ft).map(([k]) => k));
+        allFound = all.size > 0 && [...all].every(k => upTo.has(k));
+      }
+    }
+    // a badge: the answer on show hasn't been found by anyone else today (once enough people have played),
+    // or if others have found it since, you found it first
+    const sr = rec.solved ? shownRaw(rec) : null, fd = sr && foundNow[S.day + sr];
+    const unique = !!(fd && fd.found === 1 && fd.solvers >= MIN_PLAYERS);
+    // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two),
+    // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
+    const fancy = !!sr && isFancy(sr);
+    if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?');
+    lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
+      streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
+      badges: [...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
+        ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []), ...(fancy ? ['🎩 Fancy answer'] : [])].slice(0, 2)} : null;
+    return [
+      (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
+      '🔟 make10 #' + dayNumber(S.day),
+      ...(rec.solved ? ['⏱️ ' + shareTime(shareMs)] : []),
+      ...(rec.solved ? [ // gave up: no settings
+        top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
+        top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
+        ...(top.join === 'on' ? ['🔗 Join'] : []),
+      ] : []),
+      ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
+      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []),
+      ...(fancy ? ['🎩 Fancy answer'] : []),
+      ...(withLink ? ['make10game.com'] : []),
+    ].join('\n');
+  }
+  function showShareBox(text) {
+    const box = $('shareBox'); box.value = text; box.classList.remove('hidden-el');
+    box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px';
+    box.focus(); box.select();
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    try { // older fallback
+      const t = $('shareBox'); t.value = text; t.classList.remove('hidden-el'); t.select();
+      if (document.execCommand('copy')) return true;
+    } catch (e) {}
+    return false;
+  }
+  async function copyResult() {
+    const text = shareText(); if (!text) return;
+    const ok = await copyText(text);
+    $('shareBox').classList.add('hidden-el');
+    if (ok) toast('Copied'); else showShareBox(text); // couldn't copy: show a selectable box instead
+  }
+  $('resSub').addEventListener('click', e => {
+    const b = e.target.closest('.res-level'); if (!b) return;
+    const rec = dailyRecord(), lv = +b.dataset.lv;
+    if (rec && lv === Math.min(S.shareLevel || 0, levelsOf(rec).length - 1)) { $('resSolution').click(); return; } // the picked setting again: next answer
+    S.shareLevel = lv; S.ansIdx = 0; showResult(rec); reorderedNote(rec);
+  });
+  // Instagram: Story shares a 1080x1920 result card through the share menu (pick Instagram, then Story);
+  // Sticker copies a see-through result (white or dark, like Strava's) to paste over your own photo in a story
+  let lastShare = null;
+  const IGF = "'Plus Jakarta Sans', sans-serif";
+  function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function igSettings(d) { return [d.diff === 'hard' ? 'Hard' : 'Easy', d.ops === 'advanced' ? 'Advanced' : 'Simple', ...(d.join === 'on' ? ['Join'] : [])].join(' | '); }
+  const toBlob = cv => new Promise(r => cv.toBlob(r, 'image/png'));
+  async function igFonts() { try { await Promise.all(['600', '700', '800'].map(w => document.fonts.load(w + ' 40px ' + IGF))); } catch (e) {} }
+  function drawStory(d) {
+    const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; const c = cv.getContext('2d');
+    c.fillStyle = '#f7f8fa'; c.fillRect(0, 0, 1080, 1920); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.fillStyle = '#1a1a1a'; c.font = '800 64px ' + IGF; c.fillText('make10', 540, 520);
+    const w = 180, h = 232, g = 24, x0 = (1080 - 4 * w - 3 * g) / 2, y0 = 610;
+    d.digits.forEach((n, i) => {
+      const x = x0 + i * (w + g);
+      c.save(); c.shadowColor = 'rgba(20,30,50,.10)'; c.shadowBlur = 36; c.shadowOffsetY = 12; rrect(c, x, y0, w, h, 32); c.fillStyle = '#fff'; c.fill(); c.restore();
+      c.save(); rrect(c, x, y0, w, h, 32); c.clip(); c.fillStyle = '#F99D1C'; c.fillRect(x, y0, w, 15); c.restore();
+      c.fillStyle = '#1a1a1a'; c.font = '800 128px ' + IGF; c.fillText(n, x + w / 2, y0 + h / 2 + 46);
+    });
+    c.font = '800 220px ' + IGF; c.fillText(fmtTime(d.ms), 540, 1140);
+    c.fillStyle = '#6b7280'; c.font = '700 40px ' + IGF; c.fillText(igSettings(d), 540, 1220);
+    const pills = [...d.badges, ...(d.streak >= 2 ? ['🔥 ' + d.streak] : [])];
+    c.font = '700 36px ' + IGF;
+    const pw = pills.map(t => c.measureText(t).width + 64), tot = pw.reduce((a, b) => a + b, 0) + 18 * (pills.length - 1);
+    let px = 540 - tot / 2;
+    pills.forEach((t, i) => {
+      c.save(); c.shadowColor = 'rgba(20,30,50,.07)'; c.shadowBlur = 20; c.shadowOffsetY = 6; rrect(c, px, 1290, pw[i], 76, 38); c.fillStyle = '#fff'; c.fill(); c.restore();
+      c.fillStyle = '#1a1a1a'; c.fillText(t, px + pw[i] / 2, 1341); px += pw[i] + 18;
+    });
+    c.fillStyle = '#c46f00'; c.font = '700 40px ' + IGF; c.fillText('make10game.com', 540, 1620);
+    return cv;
+  }
+  // stickers: see-through, white or black ink. full: everything; digits: carriage + time; time: just the time
+  function drawSticker(d, ink, layout = 'full') {
+    const fg = ink === 'dark' ? '#1a1a1a' : '#ffffff', sh = ink === 'dark' ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.38)';
+    const pen = c => { c.textAlign = 'center'; c.fillStyle = fg; c.strokeStyle = fg; c.shadowColor = sh; c.shadowBlur = 10; c.shadowOffsetY = 2; };
+    const tiles = (c, W, y0, w, h, g, fs) => {
+      const x0 = (W - 4 * w - 3 * g) / 2;
+      d.digits.forEach((n, i) => {
+        const x = x0 + i * (w + g); c.lineWidth = 5; rrect(c, x, y0, w, h, 22); c.stroke();
+        c.save(); c.shadowColor = 'transparent'; c.fillStyle = '#F99D1C'; rrect(c, x + 14, y0 - 2.5, w - 28, 5, 2.5); c.fill(); c.restore();
+        c.font = '800 ' + fs + 'px ' + IGF; c.fillText(n, x + w / 2, y0 + h / 2 + fs * .36);
+      });
+    };
+    if (layout === 'time') {
+      const cv = document.createElement('canvas'); cv.width = 620; cv.height = 300; const c = cv.getContext('2d'); pen(c);
+      c.font = '800 150px ' + IGF; c.fillText(fmtTime(d.ms), 310, 170);
+      c.font = '800 40px ' + IGF; c.fillText('make10 #' + d.no, 310, 250);
+      return cv;
+    }
+    if (layout === 'ticket') {
+      // a torn ticket: make10, the carriage, the day
+      const W = 520, H = 640, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
+      const x = 40, y = 30, w = W - 80, h = 540, z = 22, n = Math.round(w / (z * 2));
+      c.lineWidth = 4; c.beginPath(); c.moveTo(x, y + h); c.lineTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w, y + h);
+      for (let i = 0; i < n; i++) { const sx = x + w - i * (w / n); c.lineTo(sx - w / n / 2, y + h + z); c.lineTo(sx - w / n, y + h); }
+      c.stroke();
+      c.font = '800 54px ' + IGF; c.fillText('make10', W / 2, y + 100);
+      let day = new Date(d.date + 'T12:00:00'); if (isNaN(day)) day = new Date();
+      tiles(c, W, y + 160, 76, 98, 14, 58);
+      c.font = '800 76px ' + IGF; c.fillText(day.toLocaleDateString('en-AU', {weekday: 'long'}), W / 2, y + 380);
+      c.font = '700 28px ' + IGF; c.fillText(day.toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}) + ' | #' + d.no, W / 2, y + 430);
+      c.font = '800 44px ' + IGF; c.fillText(fmtTime(d.ms), W / 2, y + 500);
+      return cv;
+    }
+    if (layout === 'stack') {
+      // big stacked stats, Strava's tall layout
+      const W = 560, rows = [['Time', fmtTime(d.ms)], ['Carriage', d.digits.join(' ')], ['Mode', igSettings(d)], ...(d.streak >= 2 ? [['Streak', '🔥 ' + d.streak]] : [])];
+      const H = 80 + rows.length * 170 + 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
+      rows.forEach(([k, v], i) => { const y = 80 + i * 170; c.font = '700 34px ' + IGF; c.fillText(k, W / 2, y); c.font = '800 ' + (v.length > 12 ? 60 : 92) + 'px ' + IGF; c.fillText(v, W / 2, y + 96); });
+      c.font = '800 54px ' + IGF; c.fillText('make10', W / 2, H - 40);
+      return cv;
+    }
+    if (layout === 'digits') {
+      const cv = document.createElement('canvas'); cv.width = 620; cv.height = 470; const c = cv.getContext('2d'); pen(c);
+      tiles(c, 620, 40, 104, 134, 18, 78);
+      c.font = '800 110px ' + IGF; c.fillText(fmtTime(d.ms), 310, 320);
+      c.font = '800 40px ' + IGF; c.fillText('make10', 310, 410);
+      return cv;
+    }
+    const W = 760, cols = [[fmtTime(d.ms), 'TIME'], [d.diff === 'hard' ? 'Hard' : 'Easy', 'MODE'], ...(d.streak >= 2 ? [['🔥 ' + d.streak, 'STREAK']] : [])];
+    const extra = [d.ops === 'advanced' ? 'Advanced' : '', d.join === 'on' ? 'Join' : ''].filter(Boolean).join(' | ');
+    const H = 560 + (d.badges.length ? 50 : 0) + (extra ? 40 : 0);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
+    c.font = '700 26px ' + IGF; c.fillText('DAILY CARRIAGE #' + d.no, W / 2, 70);
+    tiles(c, W, 100, 104, 134, 18, 78);
+    const cw = 230, cx0 = W / 2 - (cols.length - 1) * cw / 2;
+    cols.forEach(([v, k], i) => { c.font = '800 64px ' + IGF; c.fillText(v, cx0 + i * cw, 340); c.font = '700 22px ' + IGF; c.fillText(k, cx0 + i * cw, 380); });
+    let y = 380;
+    if (extra) { y += 46; c.font = '700 26px ' + IGF; c.fillText(extra, W / 2, y); }
+    if (d.badges.length) { y += 52; c.font = '700 30px ' + IGF; c.fillText(d.badges.join(' | '), W / 2, y); }
+    c.font = '800 46px ' + IGF; c.fillText('make10', W / 2, y + 80);
+    return cv;
+  }
+  // made when the result shows, so copying or sharing can happen straight after the tap (phones need that)
+  const LAYOUTS = ['full', 'stack', 'digits', 'ticket', 'time'];
+  let igCache = null;
+  async function prepIg() {
+    igCache = null; shareText(); const d = lastShare; if (!d) return;
+    const cache = {key: JSON.stringify(d)};
+    igCache = cache; await igFonts(); if (igCache !== cache) return;
+    cache.story = await toBlob(drawStory(d));
+    for (const ink of ['light', 'dark']) for (const l of LAYOUTS) cache[l + '-' + ink] = await toBlob(drawSticker(d, ink, l));
+    cache.ready = true;
+    if ($('shareSheet').classList.contains('show')) renderSheet();
+  }
+  const CAN_FILES = (() => { try { return !!(navigator.canShare && navigator.canShare({files: [new File([new Blob(['x'], {type: 'image/png'})], 'x.png', {type: 'image/png'})]})); } catch (e) { return false; } })();
+  const CAN_COPY_IMG = !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+  function renderIg(rec) { if (rec && rec.solved) prepIg(); else igCache = null; }
+
+  // ── share sheet: pick a sticker (or the story card), then copy or save it; text can go anywhere
+  const sheet = {pick: 'full', ink: 'light', urls: []};
+  const pickKey = () => sheet.pick === 'story' ? 'story' : sheet.pick + '-' + sheet.ink;
+  function renderSheet() {
+    const box = $('sheetCards'), rec = dailyRecord(), imgs = !!(rec && rec.solved);
+    sheet.urls.forEach(u => URL.revokeObjectURL(u)); sheet.urls = []; box.innerHTML = '';
+    box.classList.toggle('hidden-el', !imgs); $('sheetInk').classList.toggle('hidden-el', !imgs || sheet.pick === 'story');
+    document.querySelectorAll('.sheet-acts .img-act').forEach(b => b.classList.toggle('hidden-el', !imgs || (b.dataset.act === 'copy' && !CAN_COPY_IMG)));
+    if (!imgs || !igCache || !igCache.ready) return;
+    [...LAYOUTS, 'story'].forEach(l => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.l = l;
+      b.className = 'sheet-card' + (l === 'story' ? ' story' : sheet.ink === 'dark' ? ' ink-dark' : '') + (l === sheet.pick ? ' on' : '');
+      b.setAttribute('aria-label', l === 'story' ? 'Story card' : {full: 'Full sticker', stack: 'Stacked sticker', digits: 'Carriage and time sticker', ticket: 'Ticket sticker', time: 'Time sticker'}[l]);
+      const u = URL.createObjectURL(igCache[l === 'story' ? 'story' : l + '-' + sheet.ink]); sheet.urls.push(u);
+      const im = new Image(); im.src = u; im.alt = ''; b.appendChild(im); box.appendChild(b);
+    });
+  }
+  function openSheet() { if (!shareText()) return; $('shareSheet').classList.add('show'); renderSheet(); if (window.gcEvent) gcEvent('Share'); }
+  function closeSheet() { $('shareSheet').classList.remove('show'); }
+  $('shareBtn').addEventListener('click', openSheet);
+  $('copyBtn').addEventListener('click', () => { if (window.gcEvent) gcEvent('Copy'); copyResult(); });
+  $('sheetClose').addEventListener('click', closeSheet);
+  $('shareSheet').addEventListener('click', e => { if (e.target === $('shareSheet')) closeSheet(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('shareSheet').classList.contains('show')) closeSheet(); });
+  $('sheetCards').addEventListener('click', e => {
+    const b = e.target.closest('.sheet-card'); if (!b) return;
+    sheet.pick = b.dataset.l; document.querySelectorAll('.sheet-card').forEach(x => x.classList.toggle('on', x === b));
+    $('sheetInk').classList.toggle('hidden-el', sheet.pick === 'story');
+  });
+  $('sheetInk').addEventListener('click', e => {
+    const b = e.target.closest('[data-ink]'); if (!b) return;
+    sheet.ink = b.dataset.ink; document.querySelectorAll('#sheetInk button').forEach(x => x.classList.toggle('on', x === b)); renderSheet();
+  });
+  const imgFile = () => new File([igCache[pickKey()]], 'make10-' + lastShare.no + (sheet.pick === 'story' ? '' : '-sticker') + '.png', {type: 'image/png'});
+  document.querySelector('.sheet-acts').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act; if (window.gcEvent) gcEvent('Share ' + act + (b.classList.contains('img-act') ? ' ' + pickKey() : ''));
+    if (act === 'text') { const ok = await copyText(shareText()); if (ok) toast('Copied'); else { closeSheet(); showShareBox(shareText()); } return; }
+    if (act === 'more') {
+      if (!navigator.share) { const ok = await copyText(shareText()); toast(ok ? 'Copied' : "Couldn't copy"); return; }
+      // link inside the text, so it lands on its own line (a separate url gets tacked on after a space)
+      try { await navigator.share({text: shareText(true)}); } catch (err) { if (!err || err.name !== 'AbortError') copyResult(); }
+      return;
+    }
+    if (!igCache || !igCache.ready) { toast('One sec…'); return; }
+    if (act === 'copy') {
+      try { await navigator.clipboard.write([new ClipboardItem({'image/png': igCache[pickKey()]})]); toast(sheet.pick === 'story' ? 'Image copied' : 'Sticker copied: paste it in your story'); }
+      catch (err) { toast("Couldn't copy the image"); }
+      return;
+    }
+    // save: phones get the share menu (Save Image, Instagram, ...); computers download it
+    if (CAN_FILES && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({files: [imgFile()]}); } catch (err) { if (!err || err.name !== 'AbortError') toast("Couldn't open the share menu"); }
+    } else {
+      const a = document.createElement('a'), u = URL.createObjectURL(igCache[pickKey()]); a.href = u; a.download = imgFile().name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+    }
+  });
+  $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
+  $('toArchiveBtn').addEventListener('click', () => setTab('archive'));
+  // Play again: same carriage and settings, any setting allowed; the clock carries on from your total time
+  $('harderBtn').addEventListener('click', () => {
+    const rec = dailyRecord(); if (!rec) return;
+    if (!rec.solved) { // Play anyway (after giving up): the result stays as it is
+      S.practice = true; S.base = null; S.start = Date.now(); S.tries = 0; S.hint = false; S.hintAt = null;
+      S.tokens = []; S.cur = 0; feedback(''); beginDailyBoard();
+      return;
+    }
+    S.base = cfg(rec);
+    setCfg(rec); saveCfg();
+    S.start = Date.now() - (rec.total || Math.max(...levelsOf(rec).map(l => l.time))); S.tries = rec.tries || 0; S.hint = false; S.hintAt = null;
+    S.tokens = []; S.cur = 0; feedback('');
+    saveProgress(); beginDailyBoard();
+  });
+
+  // unlimited
+  // every unlimited carriage is logged when it ends (solved, Show answer, New without solving, or leaving),
+  // with how long it was on screen (time the page was hidden doesn't count), to rate difficulty from real play
+  let uPlay = null;
+  function uBegin() { uPlay = {digits: S.digits.join(''), start: Date.now(), hidden: 0, hiddenAt: document.hidden ? Date.now() : null, cfg: [S.diff, S.ops, S.join].join(',')}; }
+  function uLog(outcome, raw) {
+    if (!uPlay) return; const p = uPlay; uPlay = null;
+    const now = Date.now(), time = now - p.start - p.hidden - (p.hiddenAt ? now - p.hiddenAt : 0);
+    const body = JSON.stringify({device: deviceId(), digits: p.digits, outcome, time, answer: raw || null, diff: S.diff, ops: S.ops, join: S.join, start_cfg: p.cfg,
+      hint_ms: S.hint && S.hintAt != null ? S.hintAt : null, tries: S.tries || 0, pwa: pwa()});
+    try { fetch(API + '/play', {method: 'POST', headers: {'Content-Type': 'application/json'}, body, keepalive: true}).catch(() => {}); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!uPlay) return;
+    if (document.hidden) { if (!uPlay.hiddenAt) uPlay.hiddenAt = Date.now(); }
+    else if (uPlay.hiddenAt) { uPlay.hidden += Date.now() - uPlay.hiddenAt; uPlay.hiddenAt = null; }
+  });
+  window.addEventListener('pagehide', () => uLog('left'));
+  let unlimitedRnd = Math.random;
+  function newUnlimited() {
+    uLog('skipped');
+    // any carriage that can be solved somehow; if your settings can't solve it, switch to the hardest that can
+    let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
+    const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
+    setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
+    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false; S.hintAt = null;
+    S.start = Date.now(); S.tries = 0; uBegin();
+    $('skipBtn').textContent = 'New';
+    showUnlimitedDiff();
+    $('revealBtn').textContent = 'Show answer';
+    feedback(''); renderOptions(); renderExpr();
+  }
+  function showUnlimitedDiff() { const p = SHOW_DIFF && predictedDifficulty(S.digits); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
+  function showUnlimited() {
+    stopTimer();
+    $('archiveList').classList.add('hidden-el');
+    $('timerLabel').textContent = 'Solved';
+    document.querySelector('.timer-wrap').classList.add('hidden-el');
+    $('timer').textContent = String(S.sessSolved);
+    document.querySelector('.carriage-meta').classList.remove('hidden-el'); // shows the difficulty
+    $('dailyStart').classList.add('hidden-el');
+    $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
+    $('dailyBtns').classList.add('hidden-el'); renderA2hs();
+    $('board').classList.remove('hidden-el');
+    $('unlimitedLine').classList.remove('hidden-el');
+    $('unlimitedBtns').classList.remove('hidden-el');
+    renderUnlimitedStats();
+    newUnlimited();
+  }
+  function renderUnlimitedStats() {
+    $('sessSolved').textContent = S.sessSolved; $('sessStreak').textContent = S.sessStreak;
+    store.set('uSolved', S.sessSolved); store.set('uStreak', S.sessStreak);
+    $('bestStreak').textContent = store.get('bestStreak', 0);
+    if (S.tab === 'unlimited') $('timer').textContent = String(S.sessSolved);
+  }
+  $('skipBtn').addEventListener('click', () => { if (!S.revealed && !S.solvedU) S.sessStreak = 0; renderUnlimitedStats(); newUnlimited(); });
+  // each tap shows the next distinct answer
+  $('revealBtn').addEventListener('click', () => {
+    if (!S.revealed) {
+      S.answers = allAnswers(S.digits, S.m, S.hard); S.ansIdx = 0;
+      uLog('revealed');
+      S.revealed = true; S.sessStreak = 0; S.active = false; renderUnlimitedStats(); renderExpr();
+    } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
+    const n = S.answers.length;
+    if (!n) { feedback('No answer with these settings.', 'info'); return; }
+    // shown where the sum is typed, so there's no gap above it
+    feedback(''); $('exprBox').classList.remove('bad');
+    $('expr').innerHTML = richExpr(prettyExpr(S.answers[S.ansIdx]) + ' = 10');
+    const p = $('preview'); p.className = 'preview'; p.textContent = n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n : '';
+    $('revealBtn').textContent = n > 1 ? 'Another answer' : 'Show answer';
+  });
+
+  // win
+  function exprText() {
+    return S.tokens.map((t, k) => t.t === 'd' ? String(t.v) : ('+-*/'.includes(t.v) && !isNegSign(S.tokens, k) ? ' ' + SYM[t.v] + ' ' : SYM[t.v])).join('');
+  }
+  function win() {
+    S.active = false;
+    if (window.gcEvent) gcEvent('Solved ' + S.tab);
+    const c = document.querySelector('#expr .caret'); if (c) c.remove();
+    $('exprBox').classList.add('ok');
+    const elapsed = Date.now() - S.start;
+    if (timed()) stopTimer();
+    document.querySelectorAll('#digits .digit').forEach(b => { b.classList.add('win'); b.disabled = true; });
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (timed() && S.practice) {
+      setTimeout(() => {
+        S.practice = false; S.active = false;
+        $('board').classList.add('hidden-el'); $('timer').textContent = '–';
+        const rec = dailyRecord(); showResult(rec); renderOptions();
+        toast('Solved');
+      }, reduce ? 300 : 1300);
+    } else if (timed()) {
+      const answer = exprText(), raw = rawAnswer();
+      setTimeout(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
+    } else {
+      uLog('solved', rawAnswer());
+      S.sessSolved++; S.sessStreak++;
+      if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
+      renderUnlimitedStats();
+      feedback('');
+      S.solvedU = true; $('skipBtn').textContent = 'Next'; // wait for Next or Enter
+    }
+  }
+
+  // tabs / help / countdown
+  function setTab(t) {
+    if (S.tab === 'unlimited') uLog('left');
+    if (timed() && S.active) { saveProgress(); stopTimer(); S.active = false; S.practice = false; } // the clock pauses until you come back
+    S.tab = t;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    if (t === 'daily') { setCfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)}); showDaily(); }
+    else if (t === 'archive') showArchive();
+    else { setCfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}); showUnlimited(); }
+  }
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  function openStats() { renderStats(); $('statsModal').classList.add('show'); }
+  function closeStats() { $('statsModal').classList.remove('show'); }
+  $('statsBtn').addEventListener('click', openStats);
+  $('statsClose').addEventListener('click', closeStats);
+
+  // ---- Sync: devices that enter the same code share results, streaks, and badges ----
+  // Each device keeps its own copy and merges in the group's (pull), then sends the merged copy back (push).
+  // A day both devices played keeps the first attempt (its time and streak); Play again answers and badges
+  // from either are combined, the same answer (reordered too) counting once.
+  const SYNC_KEYS = ['daily3', 'archive', 'badges', 'bestStreak'];
+  const syncCode = () => store.get('sync', null);
+  const fmtCode = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '…';
+  function syncCall(body) {
+    return fetch(API + '/sync', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({device: deviceId(), ...body})})
+      .then(r => r.json().then(j => (r.ok ? j : Promise.reject(j)))).catch(e => Promise.reject(e && e.error ? e : {error: "Can't reach the server"}));
+  }
+  function mergeLevels(a, b) { // b's settings and answers into a's (a is the first attempt)
+    const ka = (l, k) => { const r = (l.raws && l.raws[k]) || textToRaw((l.answers || [l.answer])[k]); return (r && canonKey(r)) || (l.answers || [l.answer])[k]; };
+    const out = levelsOf(a).map((l, i) => ({...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && a.raw ? [a.raw] : []), times: l.times || []}));
+    levelsOf(b).forEach((l, i) => {
+      const bl = {...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && b.raw ? [b.raw] : []), times: l.times || []};
+      const same = out.find(x => label(x) === label(bl));
+      if (!same) { out.push(bl); return; }
+      bl.answers.forEach((ans, k) => {
+        const key = ka(bl, k);
+        if (same.answers.some((x, j) => ka(same, j) === key)) return;
+        same.answers.push(ans); same.raws[same.answers.length - 1] = bl.raws[k]; if (bl.times[k] != null) same.times[same.answers.length - 1] = bl.times[k];
+      });
+    });
+    return out;
+  }
+  function mergeRec(x, y) {
+    if (!x || !y) return x || y;
+    if (x.digits && y.digits && x.digits !== y.digits) return (x.at || 0) >= (y.at || 0) ? x : y; // carriage changed: keep the newer
+    // the first attempt counts: earlier finish if both say when, else a solve over a give up, else the faster
+    const first = x.at && y.at ? (x.at <= y.at ? x : y) : x.solved !== y.solved ? (x.solved ? x : y) : (x.time <= y.time ? x : y);
+    const other = first === x ? y : x;
+    if (!first.solved || !other.solved) return first;
+    const lv = mergeLevels(first, other);
+    const out = {...first};
+    if (lv.length > 1 || lv[0].answers.length > 1) Object.assign(out, {levels: lv, total: Math.max(first.total || first.time, other.total || other.time)});
+    return out;
+  }
+  function mergeBadges(a, b) {
+    const out = JSON.parse(JSON.stringify(a || {}));
+    for (const [day, kinds] of Object.entries(b || {})) {
+      const d = out[day] = out[day] || {};
+      for (const [k, v] of Object.entries(kinds)) {
+        const list = x => (x === 1 ? [k] : Array.isArray(x) ? x : []);
+        d[k] = [...new Set(list(d[k]).concat(list(v)))];
+      }
+    }
+    return out;
+  }
+  function mergeAll(local, remote) {
+    const out = {};
+    for (const k of ['daily3', 'archive']) {
+      const a = local[k] || {}, b = remote[k] || {}, m = {};
+      for (const day of new Set([...Object.keys(a), ...Object.keys(b)])) m[day] = mergeRec(a[day], b[day]);
+      out[k] = m;
+    }
+    out.badges = mergeBadges(local.badges, remote.badges);
+    out.bestStreak = Math.max(local.bestStreak || 0, remote.bestStreak || 0);
+    return out;
+  }
+  const localData = () => Object.fromEntries(SYNC_KEYS.map(k => [k, store.get(k, k === 'bestStreak' ? 0 : {})]));
+  function syncNow() { // pull, merge, save here, push back
+    const code = syncCode(); if (!code) return Promise.resolve();
+    return syncCall({action: 'pull', code}).then(g => {
+      const merged = mergeAll(localData(), g.data || {});
+      const before = JSON.stringify(localData());
+      SYNC_KEYS.forEach(k => store.set(k, merged[k]));
+      if (JSON.stringify(merged) !== before) { renderStats(); renderOptions(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } }
+      syncDevices = g.devices;
+      return JSON.stringify(merged) === JSON.stringify(g.data || {}) ? null : syncCall({action: 'push', code, data: merged});
+    }).catch(e => { if (e && e.error === 'not linked') store.set('sync', null); });
+  }
+  let syncTimer = null, syncDevices = 0;
+  function syncSoon() { if (!syncCode()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); }
+  function renderSync(msg) {
+    const code = syncCode();
+    $('syncCode').textContent = fmtCode(code);
+    $('syncStatus').textContent = msg || (code && syncDevices > 1 ? 'Synced | ' + syncDevices + ' devices' : 'Share your results, streaks, and badges between devices.');
+    $('syncUnlink').classList.toggle('hidden-el', !(code && syncDevices > 1));
+  }
+  function openSync() {
+    closeStats(); $('syncErr').textContent = ''; $('syncInput').value = '';
+    $('syncModal').classList.add('show'); renderSync();
+    const p = syncCode() ? syncNow() : syncCall({action: 'new'}).then(g => { store.set('sync', g.code); syncDevices = g.devices; return syncNow(); });
+    p.then(() => renderSync()).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; });
+  }
+  function closeSync() { $('syncModal').classList.remove('show'); }
+  function linkSync() {
+    const code = $('syncInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 8) { $('syncErr').textContent = 'Enter the 8-character code from your other device'; return; }
+    if (code === syncCode()) { $('syncErr').textContent = "That's this device's code"; return; }
+    $('syncErr').textContent = ''; $('syncLink').disabled = true;
+    syncCall({action: 'link', code}).then(g => {
+      store.set('sync', g.code); syncDevices = g.devices; $('syncInput').value = '';
+      return syncNow().then(() => { renderSync(); toast('Synced'); });
+    }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; }).then(() => { $('syncLink').disabled = false; });
+  }
+  $('syncOpen').addEventListener('click', openSync);
+  $('syncClose').addEventListener('click', closeSync);
+  $('syncModal').addEventListener('click', e => { if (e.target.id === 'syncModal') closeSync(); });
+  $('syncLink').addEventListener('click', linkSync);
+  $('syncInput').addEventListener('input', () => {
+    const v = $('syncInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    $('syncInput').value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v; $('syncErr').textContent = '';
+  });
+  $('syncCopy').addEventListener('click', () => { const c = fmtCode(syncCode()); navigator.clipboard && navigator.clipboard.writeText(c).then(() => toast('Code copied'), () => {}); });
+  $('syncUnlink').addEventListener('click', () => {
+    syncCall({action: 'unlink'}).then(() => { store.set('sync', null); syncDevices = 0; closeSync(); toast('Unlinked'); }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; });
+  });
+  if (syncCode()) syncNow(); // catch up with your other devices when the page opens
+  $('statsModal').addEventListener('click', e => { if (e.target.id === 'statsModal') closeStats(); });
+  function openHelp() { $('helpModal').classList.add('show'); }
+  function closeHelp() { $('helpModal').classList.remove('show'); store.set('seenHelp', true); }
+  $('helpBtn').addEventListener('click', openHelp);
+  $('helpClose').addEventListener('click', closeHelp);
+  $('helpModal').addEventListener('click', e => { if (e.target.id === 'helpModal') closeHelp(); });
+  function tickCountdown() {
+    const now = new Date();
+    const t = sydneyDate(now);
+    if (t !== S.today) { S.today = t; if (S.tab === 'daily' && !S.active) showDaily(); if (S.tab === 'archive' && !$('archiveList').classList.contains('hidden-el')) showArchive(); }
+    // ms until next Sydney midnight
+    const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(now);
+    const g = k => Number(parts.find(p => p.type === k).value);
+    const left = 86400 - (g('hour') * 3600 + g('minute') * 60 + g('second'));
+    const nextTxt = [Math.floor(left / 3600), Math.floor(left % 3600 / 60), left % 60].map(x => String(x).padStart(2, '0')).join(':');
+    document.querySelectorAll('[data-stat=\"next\"]').forEach(e => { e.textContent = nextTxt; });
+  }
+  setInterval(tickCountdown, 1000); tickCountdown();
+
+  const qs = new URLSearchParams(location.search), qMode = qs.get('mode'), qDay = qs.get('day');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(qDay) && qDay >= LAUNCH && qDay < S.today) { setTab('archive'); S.day = qDay; showDaily(); } // /?day=: a past daily, from the archive pages
+  else if (qMode === 'unlimited' || qMode === 'archive') setTab(qMode); else showDaily();
+  if (!store.get('seenHelp', false)) openHelp();
+})();

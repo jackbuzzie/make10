@@ -11,3 +11,5 @@ A timed daily puzzle with shareable results, or unlimited play.
 - **Daily:** one carriage a day for everyone, resetting at midnight Sydney time. Solve it, then "Go harder" on a stricter setting.
 
 Part of [jackbuzzie's quizzes](https://jackbuzzie.com/quizzes/). Shared code (`site.js`: feedback, Ko-fi button, analytics) is loaded from the quizzes site.
+
+Code: `index.html` (page), `style.css` (look), `engine.js` (solver, daily carriage, difficulty; also used by `tools/` and the stats worker), `app.js` (everything you tap).
