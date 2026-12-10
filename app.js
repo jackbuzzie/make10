@@ -77,6 +77,15 @@ if (typeof document !== 'undefined') (function () {
     }));
     return got;
   }
+  // a looser setting (Easy, Advanced or Join) is greyed out when it adds no new answers to the current one,
+  // so nobody hunts for, say, a joined answer that doesn't exist (same sums reordered count as the same answer)
+  function addsAnswers(next) {
+    const cur = cfg(S); next = cfg(next);
+    if (!S.digits.length || rank(next) >= rank(cur)) return true;
+    const now = keysFor(cur);
+    return [...keysFor(next)].some(k => !now.has(k));
+  }
+  function useful(c) { return possible(c) && addsAnswers(c); }
   function allFoundFor(next, got) {
     if (!got) return false;
     const now = keysFor({diff: S.diff, ops: S.ops, join: S.join}), all = keysFor(next);
@@ -90,8 +99,8 @@ if (typeof document !== 'undefined') (function () {
       c.checked = c.value === S[c.dataset.group];
       const alt = 'toggle' in c.dataset ? (c.checked ? 'off' : 'on') : c.value; // the value a tap would switch to
       const next = {diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: alt};
-      const done = !c.checked && !!got && possible(next) && allFoundFor(next, got);
-      const can = c.checked && !('toggle' in c.dataset) || (allowedNow(next) && possible(next) && !done);
+      const done = !c.checked && !!got && useful(next) && allFoundFor(next, got);
+      const can = c.checked && !('toggle' in c.dataset) || (allowedNow(next) && useful(next) && !done);
       c.disabled = locked || !can;
       c.closest('.check').classList.toggle('off', !can && !locked);
       c.closest('.check').classList.toggle('all-found', done && !locked);
@@ -104,7 +113,7 @@ if (typeof document !== 'undefined') (function () {
   document.querySelectorAll('.checks input').forEach(c => c.addEventListener('change', () => {
     const v = 'toggle' in c.dataset ? (c.checked ? 'on' : 'off') : c.value;
     const next = {diff: S.diff, ops: S.ops, join: S.join, [c.dataset.group]: v};
-    if (!modeLocked() && allowedNow(next) && possible(next)) { S[c.dataset.group] = v; store.set(c.dataset.group, v); }
+    if (!modeLocked() && allowedNow(next) && useful(next)) { S[c.dataset.group] = v; store.set(c.dataset.group, v); }
     onOptionsChanged(); // re-ticks exactly one box per group
   }));
   // does what's typed so far still follow the (new) settings?
@@ -136,7 +145,7 @@ if (typeof document !== 'undefined') (function () {
     const box = $('digits'); box.innerHTML = '';
     const usedIdx = new Set(S.tokens.filter(t => t.t === 'd').map(t => t.i));
     const nextIdx = S.hard ? S.digits.findIndex((_, i) => !usedIdx.has(i)) : -1;
-    const canEasy = S.hard && allowedNow({...cfg(S), diff: 'easy'}) && possible({...cfg(S), diff: 'easy'});
+    const canEasy = S.hard && allowedNow({...cfg(S), diff: 'easy'}) && useful({...cfg(S), diff: 'easy'});
     S.digits.forEach((d, i) => {
       const b = document.createElement('button');
       b.className = 'digit' + (hidden ? ' hidden' : '') + (usedIdx.has(i) ? ' used' : '') + (S.hard && i === nextIdx && S.active ? ' next' : '');
@@ -232,7 +241,7 @@ if (typeof document !== 'undefined') (function () {
   // using Joining or an advanced operator turns that setting on (your result still only counts what your answer used)
   function autoOn(group, v, note) {
     const next = {...cfg(S), [group]: v};
-    if (!allowedNow(next) || !possible(next)) return false;
+    if (!allowedNow(next) || !useful(next)) return false;
     S[group] = v; store.set(group, v); renderOptions(); toast(note);
     return true;
   }
@@ -253,7 +262,7 @@ if (typeof document !== 'undefined') (function () {
       const nextIdx = S.digits.findIndex((_, k) => !usedIdx.has(k));
       if (nextIdx >= 0 && S.digits[nextIdx] === d) return pushDigit(nextIdx);
       const j = S.digits.findIndex((x, k) => x === d && !usedIdx.has(k));
-      if (j >= 0 && allowedNow({...cfg(S), diff: 'easy'})) return pushDigit(j); // switches to Easy
+      if (j >= 0 && allowedNow({...cfg(S), diff: 'easy'}) && useful({...cfg(S), diff: 'easy'})) return pushDigit(j); // switches to Easy
       if (nextIdx >= 0) feedback('Next digit: ' + S.digits[nextIdx], 'info');
       return;
     }
