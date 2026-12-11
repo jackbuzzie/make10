@@ -665,7 +665,9 @@ if (typeof document !== 'undefined') (function () {
     $('cPlayers').textContent = st.players.toLocaleString() + (st.players === 1 ? ' player' : ' players');
     // fewer, wider bars while there are few players, so the chart isn't mostly gaps
     const g = st.players < 40 ? 2 : 1, raw = st.histogram;
-    const h = {step: raw.step * g, mine: raw.mine == null ? null : Math.floor(raw.mine / g),
+    // orange bar: when the answer on show was found (flips with it), else your first solve
+    const t = rec.solved ? shownTime(rec) : null, mineB = raw.mine == null ? null : t == null ? raw.mine : Math.min(raw.counts.length - 1, Math.floor(t / raw.step));
+    const h = {step: raw.step * g, mine: mineB == null ? null : Math.floor(mineB / g),
       counts: Array.from({length: Math.ceil(raw.counts.length / g)}, (_, i) => raw.counts.slice(i * g, i * g + g).reduce((x, y) => x + y, 0))};
     const n = h.counts.length, top = Math.max(1, ...h.counts), w = 240 / n;
     $('cCurve').innerHTML = h.counts.map((c, i) => {
@@ -677,6 +679,10 @@ if (typeof document !== 'undefined') (function () {
   function levelsOf(r) { return r.levels || [{...cfg(r), time: r.time, answer: r.answer, ...(r.hint ? {hint: true} : {})}]; }
   // which solved setting the result card (answer + share text) is showing; defaults to the first solve
   function pickedLevel(rec) { const lv = levelsOf(rec); return lv[Math.min(S.shareLevel || 0, lv.length - 1)]; }
+  function shownTime(rec) {
+    const pick = pickedLevel(rec), i = Math.min(S.ansIdx || 0, answersOf(pick, rec).length - 1);
+    return i > 0 && pick.times && pick.times[i] != null ? pick.times[i] : pick.time;
+  }
   function shownRaw(rec) {
     if (!rec || !rec.solved) return null;
     const pick = pickedLevel(rec), raws = pick.raws || (!(S.shareLevel > 0) ? [rec.raw] : []);
@@ -851,7 +857,7 @@ if (typeof document !== 'undefined') (function () {
       const lv = levelsOf(rec), pick = pickedLevel(rec);
       const all = answersOf(pick, rec), n = all.length, i = Math.min(S.ansIdx || 0, n - 1), ans = all[i];
       // the highlighted time is when the answer on show was found (answers saved before times were kept show the first time)
-      const tOf = l => l === pick && i > 0 && l.times && l.times[i] != null ? l.times[i] : l.time;
+      const tOf = l => l === pick ? shownTime(rec) : l.time;
       // on the right: the badges the answer on show earned, and which answer it is (1/2) when a setting has more than one
       const bd = store.get('badges', {})[S.day] || {};
       const side = (l, li) => {
