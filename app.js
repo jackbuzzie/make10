@@ -1475,7 +1475,7 @@ if (typeof document !== 'undefined') (function () {
     $('syncUnlink').classList.toggle('hidden-el', !(code && syncDevices > 1));
   }
   function openSync() {
-    closeStats(); $('syncErr').textContent = ''; $('syncInput').value = '';
+    closeStats(); $('syncErr').textContent = ''; $('syncInput').value = ''; linkReady();
     $('syncModal').classList.add('show'); renderSync();
     const p = syncCode() ? syncNow() : syncCall({action: 'new'}).then(g => { store.set('sync', g.code); syncDevices = g.devices; return syncNow(); });
     p.then(() => renderSync()).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; });
@@ -1483,21 +1483,27 @@ if (typeof document !== 'undefined') (function () {
   function closeSync() { $('syncModal').classList.remove('show'); }
   function linkSync() {
     const code = $('syncInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 8) { $('syncErr').textContent = 'Enter the 8-character code from your other device'; return; }
-    if (code === syncCode()) { $('syncErr').textContent = "That's this device's code"; return; }
+    if (code.length !== 8) { $('syncErr').textContent = 'Enter the 8-character code from your other device'; return Promise.resolve(false); }
+    if (code === syncCode()) { $('syncErr').textContent = "That's this device's code"; return Promise.resolve(false); }
     $('syncErr').textContent = ''; $('syncLink').disabled = true;
-    syncCall({action: 'link', code}).then(g => {
-      store.set('sync', g.code); syncDevices = g.devices; $('syncInput').value = '';
-      return syncNow().then(() => { renderSync(); toast('Synced'); });
-    }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; }).then(() => { $('syncLink').disabled = false; });
+    return syncCall({action: 'link', code}).then(g => {
+      store.set('sync', g.code); syncDevices = g.devices; $('syncInput').value = ''; linkReady();
+      return syncNow().then(() => { renderSync(); toast('Synced'); return true; });
+    }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; return false; }).then(ok => { $('syncLink').disabled = false; return ok; });
   }
+  // a full code typed in: Link stands out, and Done links it too (people press Done without Link)
+  function linkReady() {
+    const full = $('syncInput').value.replace(/[^A-Z0-9]/gi, '').length === 8;
+    $('syncLink').classList.toggle('btn-primary', full); $('syncLink').classList.toggle('btn-secondary', !full);
+  }
+  function doneSync() { if ($('syncInput').value.trim()) linkSync().then(ok => { if (ok) closeSync(); }); else closeSync(); }
   $('syncOpen').addEventListener('click', openSync);
-  $('syncClose').addEventListener('click', closeSync);
+  $('syncClose').addEventListener('click', doneSync);
   $('syncModal').addEventListener('click', e => { if (e.target.id === 'syncModal') closeSync(); });
   $('syncLink').addEventListener('click', linkSync);
   $('syncInput').addEventListener('input', () => {
     const v = $('syncInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    $('syncInput').value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v; $('syncErr').textContent = '';
+    $('syncInput').value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v; $('syncErr').textContent = ''; linkReady();
   });
   $('syncCopy').addEventListener('click', () => { const c = fmtCode(syncCode()); navigator.clipboard && navigator.clipboard.writeText(c).then(() => toast('Code copied'), () => {}); });
   $('syncUnlink').addEventListener('click', () => {
