@@ -239,7 +239,7 @@ if (typeof document !== 'undefined') (function () {
     feedback(''); renderExpr();
   }
   // hint (back Dec 2026 as an opt-in button): appears after 90s on a daily or archive run (not Play again);
-  // using it marks the solve 💡 in the share text and * on the time stats. Each hint points at one answer's route,
+  // using it marks the solve 💡 in the share text (no asterisk on times). Each hint points at one answer's route,
   // e.g. 'Try making 18, then take away the 8'; Another steps to a different answer's route. Any answer still counts.
   var HINT_AFTER = 90000;
   function hintOf(a) {
@@ -653,9 +653,8 @@ if (typeof document !== 'undefined') (function () {
     $('cFast').classList.toggle('hide', !mine); $('cRare').classList.toggle('hide', !mine);
     $('community').querySelector('.stats').classList.toggle('c1', !mine);
     if (mine) {
-      const hint = !!levelsOf(rec)[0].hint; // stats use the first solve of the day
-      $('cFastNum').textContent = (st.fasterThan == null ? '1st' : st.fasterThan + '%') + (hint ? '*' : '');
-      $('cFast').title = hint ? '* with a hint' : '';
+      $('cFastNum').textContent = (st.fasterThan == null ? '1st' : st.fasterThan + '%');
+      $('cFast').title = '';
       $('cFastLbl').textContent = st.fasterThan == null ? 'To solve today' : 'Faster than';
       // the answer on show (Play again answers can be flipped through): share of today's solvers who found it
       const raw = shownRaw(rec), day = S.day;
@@ -813,7 +812,7 @@ if (typeof document !== 'undefined') (function () {
       $('resTitle').textContent = 'you made10';
       const lv = levelsOf(rec), pick = pickedLevel(rec);
       $('resSub').innerHTML = lv.length > 1
-        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + (l.hint ? '*' : '') + '</b></button>').join('')
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + '</b></button>').join('')
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
       const all = answersOf(pick, rec), n = all.length, i = Math.min(S.ansIdx || 0, n - 1), ans = all[i];
       $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', n > 1);
