@@ -844,10 +844,27 @@ if (typeof document !== 'undefined') (function () {
   }
   $('resSolution').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec || S.active) return;
-    if (rec.solved) { const n = answersOf(pickedLevel(rec), rec).length; if (n > 1) { S.ansIdx = ((S.ansIdx || 0) + 1) % n; showResult(rec); reorderedNote(rec); } return; }
+    if (rec.solved) { // the next answer in the order you found them, whatever setting it's on
+      const es = answerEntries(rec); if (es.length < 2) return;
+      const nx = es[(curEntry(rec, es) + 1) % es.length]; S.shareLevel = nx.li; S.ansIdx = nx.k; showResult(rec); reorderedNote(rec); return;
+    }
     const n = (S.gaveUpAnswers || []).length; if (n < 2) return;
     S.gaveUpIdx = (S.gaveUpIdx + 1) % n; showGaveUpAnswer();
   });
+  // every answer you've found today, in the order you found them (an answer saved before times were kept
+  // counts as just after the one before it on its setting)
+  function answerEntries(rec) {
+    const out = [];
+    levelsOf(rec).forEach((l, li) => { let prev = l.time || 0; answersOf(l, rec).forEach((a, k) => {
+      const t = k === 0 ? l.time : (l.times && l.times[k] != null ? l.times[k] : prev + 0.001); prev = t; out.push({li, k, t, l});
+    }); });
+    return out.map((e, n) => ({...e, n})).sort((a, b) => a.t - b.t || a.n - b.n);
+  }
+  function curEntry(rec, es) {
+    const li = Math.min(S.shareLevel || 0, levelsOf(rec).length - 1), k = S.ansIdx || 0;
+    return Math.max(0, es.findIndex(e => e.li === li && e.k === k));
+  }
+  const setEmoji = c => (c.diff === 'hard' ? '➡️' : '🔀') + (c.ops === 'advanced' ? '🧮' : '➕') + (c.join === 'on' ? '🔗' : '');
   function showResult(rec) {
     setTimeout(renderAnsLeft);
     // never played Unlimited: its button is tinted 'Try Unlimited'
@@ -866,20 +883,20 @@ if (typeof document !== 'undefined') (function () {
       const all = answersOf(pick, rec), n = all.length, i = Math.min(S.ansIdx || 0, n - 1), ans = all[i];
       // the highlighted time is when the answer on show was found (answers saved before times were kept show the first time)
       const tOf = l => l === pick ? shownTime(rec) : l.time;
-      // on the right: the badges the answer on show earned, and which answer it is (1/2) when a setting has more than one
       const bd = store.get('badges', {})[S.day] || {};
-      const side = (l, li) => {
-        const as = answersOf(l, rec), ai = l === pick ? i : 0;
-        const raw = (l.raws && l.raws[ai]) || (li === 0 && ai === 0 && rec.raw) || textToRaw(as[ai] || ''), key = raw && canonKey(raw);
-        const got = [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, e]) => e).join('');
-        const txt = (got ? got + ' ' : '') + (as.length > 1 ? (ai + 1) + '/' + as.length : '');
-        return txt.trim() ? '<span class="lv-side">' + txt.trim() + '</span>' : '';
+      // more than one answer: a row of chips, one per answer in the order found (swipe it), the one on show highlighted
+      const es = answerEntries(rec), ci = curEntry(rec, es);
+      const chipBadges = e => {
+        const as = answersOf(e.l, rec), raw = (e.l.raws && e.l.raws[e.k]) || (e.li === 0 && e.k === 0 && rec.raw) || textToRaw(as[e.k] || ''), key = raw && canonKey(raw);
+        return [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, x]) => x).join('');
       };
-      $('resSub').innerHTML = lv.length > 1
-        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, k) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + k + '"><span>' + label(l) + ' <b>' + fmtTime(tOf(l)) + '</b></span>' + side(l, k) + '</button>').join('')
+      $('resSub').innerHTML = es.length > 1
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b><div class="ans-strip" id="ansStrip">' + es.map((e, n) => { const b = chipBadges(e);
+            return '<button type="button" class="ans-chip' + (n === ci ? ' on' : '') + '" data-lv="' + e.li + '" data-k="' + e.k + '" title="' + label(e.l) + '">' + setEmoji(e.l) + ' <b>' + fmtTime(e.t) + '</b>' + (b ? ' ' + b : '') + '</button>'; }).join('') + '</div>'
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(tOf(pick)) + '</b> | ' + modeTxt;
-      $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', n > 1);
-      if (ans) $('resSolution').innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (i + 1) + ' of ' + n + ' | ' + TAP.toLowerCase() + ' for another</div>' : '') + richExpr(ans + ' = 10');
+      if (es.length > 1) requestAnimationFrame(() => { const st = $('ansStrip'), c = st && st.children[ci]; if (c) st.scrollTo({left: Math.max(0, c.offsetLeft - st.offsetLeft - 8), behavior: 'smooth'}); });
+      $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', es.length > 1);
+      if (ans) $('resSolution').innerHTML = (es.length > 1 ? '<div class="sol-count">Answer ' + (ci + 1) + ' of ' + es.length + ' | ' + TAP.toLowerCase() + ' for the next</div>' : '') + richExpr(ans + ' = 10');
     } else {
       $('resTitle').textContent = 'gave up';
       $('resSub').innerHTML = 'Carriage <b>' + S.digits.join(' ') + '</b> | ' + modeTxt;
@@ -1080,11 +1097,15 @@ if (typeof document !== 'undefined') (function () {
     if (ok) toast('Copied'); else showShareBox(text); // couldn't copy: show a selectable box instead
   }
   $('resSub').addEventListener('click', e => {
-    const b = e.target.closest('.res-level'); if (!b) return;
-    const rec = dailyRecord(), lv = +b.dataset.lv;
-    if (rec && lv === Math.min(S.shareLevel || 0, levelsOf(rec).length - 1)) { $('resSolution').click(); return; } // the picked setting again: next answer
-    S.shareLevel = lv; S.ansIdx = 0; showResult(rec); reorderedNote(rec);
+    const b = e.target.closest('.ans-chip'); if (!b) return;
+    const rec = dailyRecord(); if (!rec) return;
+    S.shareLevel = +b.dataset.lv; S.ansIdx = +b.dataset.k; showResult(rec); reorderedNote(rec);
   });
+  // computers: a mouse wheel scrolls the answer chips sideways (trackpads and phones swipe them already)
+  $('resSub').addEventListener('wheel', e => {
+    const st = e.target.closest('.ans-strip'); if (!st || st.scrollWidth <= st.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    st.scrollLeft += e.deltaY; e.preventDefault();
+  }, {passive: false});
   // Instagram: Story shares a 1080x1920 result card through the share menu (pick Instagram, then Story);
   // Sticker copies a see-through result (white or dark, like Strava's) to paste over your own photo in a story
   let lastShare = null;

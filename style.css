@@ -84,6 +84,13 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .lv-side{color:var(--muted);font-size:.85rem;white-space:nowrap;}
 .res-level:hover{background:var(--key-hover);}
 .res-level.on{background:var(--accent-soft);border-color:var(--accent);color:var(--text);}
+/* answers you've found, one chip each in the order found; the row scrolls sideways (fades at the right edge) */
+.ans-strip{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding:2px 24px 4px 0;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);}
+.ans-strip::-webkit-scrollbar{display:none;}
+.ans-chip{flex:none;border:1.5px solid transparent;border-radius:999px;background:var(--key);padding:6px 12px;font:inherit;font-size:.9rem;color:var(--muted);white-space:nowrap;cursor:pointer;}
+.ans-chip b{color:var(--text);}
+.ans-chip:hover{background:var(--key-hover);}
+.ans-chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--text);}
 .rad{display:inline-block;height:.95em;width:.72em;vertical-align:-.1em;overflow:visible;}
 .key .rad{height:1em;}
 .expr .tk{cursor:text;}
