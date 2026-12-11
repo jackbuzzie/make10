@@ -753,10 +753,19 @@ if (typeof document !== 'undefined') (function () {
       else out.push((sign ? '' : '~') + key(n));
       return out;
     }
+    function prodKey(n) {
+      // a product or quotient; √a × √b and √a ÷ √b count as √(a × b) and √(a ÷ b) (the same answer by the rules of roots)
+      const parts = [];
+      (function walk(x, sign) { if (x.op === '*') { walk(x.a, sign); walk(x.b, sign); } else if (x.op === '/') { walk(x.a, sign); walk(x.b, !sign); } else parts.push({n: x, sign}); })(n, true);
+      const roots = parts.filter(p => p.n.op === 'r'), out = parts.filter(p => p.n.op !== 'r').map(p => (p.sign ? '' : '~') + key(p.n));
+      if (roots.length > 1) { const inner = []; roots.forEach(p => chain(p.n.a, '*/', p.sign, inner)); out.push('r(' + (inner.length === 1 && inner[0][0] !== '~' ? inner[0] : '{' + inner.sort().join(',') + '}') + ')'); }
+      else roots.forEach(p => out.push((p.sign ? '' : '~') + key(p.n)));
+      return out.length === 1 && out[0][0] !== '~' ? out[0] : '{' + out.sort().join(',') + '}';
+    }
     function key(n) {
       if (n.num != null) return n.num;
       if (n.op === '+' || n.op === '-' || n.op === 'neg') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
-      if (n.op === '*' || n.op === '/') return '{' + chain(n, '*/', true, []).sort().join(',') + '}';
+      if (n.op === '*' || n.op === '/') return prodKey(n);
       if (n.op === '^') return 'p(' + key(n.a) + ',' + key(n.b) + ')';
       if (n.op === 'r') return 'r(' + key(n.a) + ')';
       return 'f(' + key(n.a) + ')';
