@@ -266,7 +266,9 @@ if (typeof document !== 'undefined') (function () {
   function hintable() { return timed() && S.active && !S.practice && !S.base; }
   function renderHint() {
     const on = hintable();
-    $('hintBtn').classList.toggle('hidden-el', !on || S.hint || Date.now() - S.start < HINT_AFTER);
+    const showBtn = on && !S.hint && Date.now() - S.start >= HINT_AFTER, wasHidden = $('hintBtn').classList.contains('hidden-el');
+    $('hintBtn').classList.toggle('hidden-el', !showBtn);
+    if (showBtn && wasHidden) { $('hintBtn').classList.remove('arrive'); void $('hintBtn').offsetWidth; $('hintBtn').classList.add('arrive'); } // fade in, pulse twice
     $('hintBox').classList.toggle('hidden-el', !on || !S.hint);
     if (on && S.hint) { const hs = hintsNow(); $('hintText').textContent = hs[(S.hintIdx || 0) % hs.length]; $('hintMore').classList.toggle('hidden-el', hs.length < 2); }
   }
