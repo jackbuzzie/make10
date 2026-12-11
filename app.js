@@ -814,7 +814,7 @@ if (typeof document !== 'undefined') (function () {
       }).join('') + '</div>';
     }
     box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
-      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (S.ansLeftOpen ? '' : ' | ' + TAP + ' for each setting') + '</div>' + rows;
+      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (S.ansLeftOpen ? '' : ' | ' + TAP + ' for more') + '</div>' + rows;
     box.classList.remove('hidden-el');
   }
   $('ansLeft').addEventListener('click', () => { S.ansLeftOpen = !S.ansLeftOpen; renderAnsLeft(); });
