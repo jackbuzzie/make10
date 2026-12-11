@@ -160,6 +160,11 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .start-streak span{color:var(--muted);font-weight:500;}
 .btn.try{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent;font-weight:700;}
 .try-unl{text-align:center;color:var(--muted);font-size:.8rem;margin-top:8px;}
+.hint-btn{display:block;margin:4px auto 0;background:none;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:7px 16px;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer;animation:hintIn .4s ease;}
+@keyframes hintIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.hint-box{margin:6px auto 0;max-width:340px;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;background:var(--accent-soft);font-size:.9rem;text-align:left;}
+.hint-box #hintText{flex:1;}
+.hint-more{background:none;border:none;color:var(--accent-ink);font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;padding:0;}
 .ans-line{text-align:center;color:var(--muted);font-size:.9rem;margin:10px 0 0;}
 .ans-line b{color:var(--text);}
 .link-btn.more-btn{margin:4px auto 0;}

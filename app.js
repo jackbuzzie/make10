@@ -94,6 +94,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function modeLocked() { return timed() && !S.active; } // daily: fixed before Start and once done; switchable mid-run
   function renderOptions() {
+    if (typeof renderHint === 'function' && S.hint) renderHint(); // a new setting: the hint follows its answers
     const locked = modeLocked(), got = replaying() ? foundKeys() : null;
     document.querySelectorAll('.checks input').forEach(c => {
       c.checked = c.value === S[c.dataset.group];
@@ -237,7 +238,43 @@ if (typeof document !== 'undefined') (function () {
     else { S.tokens.splice(k, 1); S.cur = k; } // the next digit tapped fills this gap
     feedback(''); renderExpr();
   }
-  // the hint was dropped (Dec 2026, nobody used it); old results may still carry a hint flag
+  // hint (back Dec 2026 as an opt-in button): appears after 90s on a daily or archive run (not Play again);
+  // using it marks the solve 💡 in the share text and * on the time stats. Each hint points at one answer's route,
+  // e.g. 'Try making 18, then take away the 8'; Another steps to a different answer's route. Any answer still counts.
+  var HINT_AFTER = 90000;
+  function hintOf(a) {
+    if (/[\^r!]/.test(a) || /\d\d/.test(a)) return null; // simple, unjoined answers make the clearest hints
+    const val = x => { try { const v = Function('return (' + x + ')')(); return Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : null; } catch (e) { return null; } };
+    const split = s => {
+      let d = 0, pos = -1, pri = 9;
+      for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '(') d++; else if (c === ')') d--; else if (!d && i && '+-*/'.includes(c)) { const p = '+-'.includes(c) ? 1 : 2; if (p <= pri) { pri = p; pos = i; } } }
+      return pos < 0 ? (s[0] === '(' && s.endsWith(')') ? split(s.slice(1, -1)) : null) : [s.slice(0, pos), s[pos], s.slice(pos + 1)];
+    };
+    const sp = split(a); if (!sp) return null;
+    const [l, o, r] = sp, lv = val(l), rv = val(r), one = x => /^\d$/.test(x);
+    if (lv == null || rv == null || lv < 0 || rv < 0) return null;
+    if (o === '*') return one(l) && one(r) ? null : 'Try making a ' + lv + ' and a ' + rv + ', then multiply them';
+    if (o === '/') return one(r) ? 'Try making ' + lv + ', then divide it by the ' + r : null;
+    if (o === '+') return one(r) ? 'Try making ' + lv + ', then add the ' + r : one(l) ? 'Try making ' + rv + ', then add the ' + l : null;
+    return one(r) ? 'Try making ' + lv + ', then take away the ' + r : 'Try making ' + lv + ', then take away ' + rv;
+  }
+  function hintsNow() {
+    const out = [];
+    for (const a of allAnswers(S.digits, {adv: S.ops === 'advanced', join: S.join === 'on'}, S.diff === 'hard', 40)) { const h = hintOf(a); if (h && !out.includes(h)) out.push(h); }
+    return out.length ? out : ['Get close to 10 first, then use the last digit to fix it'];
+  }
+  function hintable() { return timed() && S.active && !S.practice && !S.base; }
+  function renderHint() {
+    const on = hintable();
+    $('hintBtn').classList.toggle('hidden-el', !on || S.hint || Date.now() - S.start < HINT_AFTER);
+    $('hintBox').classList.toggle('hidden-el', !on || !S.hint);
+    if (on && S.hint) { const hs = hintsNow(); $('hintText').textContent = hs[(S.hintIdx || 0) % hs.length]; $('hintMore').classList.toggle('hidden-el', hs.length < 2); }
+  }
+  $('hintBtn').addEventListener('click', () => {
+    S.hint = true; S.hintAt = Date.now() - S.start; S.hintIdx = 0; saveProgress(); renderHint();
+    if (window.gcEvent) gcEvent('Hint');
+  });
+  $('hintMore').addEventListener('click', () => { S.hintIdx = (S.hintIdx || 0) + 1; renderHint(); if (window.gcEvent) gcEvent('Hint (another)'); });
   // using Joining or an advanced operator turns that setting on (your result still only counts what your answer used)
   function autoOn(group, v, note) {
     const next = {...cfg(S), [group]: v};
@@ -330,6 +367,7 @@ if (typeof document !== 'undefined') (function () {
     clearInterval(S.tick);
     const upd = () => {
       $('timer').textContent = fmtTime(Date.now() - S.start);
+      if (!S.hint && $('hintBtn').classList.contains('hidden-el') && hintable() && Date.now() - S.start >= HINT_AFTER) renderHint();
       if (timed() && S.active && Date.now() - (S.lastSave || 0) > 5000) { S.lastSave = Date.now(); saveProgress(); }
     };
     upd(); S.tick = setInterval(upd, 250);
@@ -447,7 +485,7 @@ if (typeof document !== 'undefined') (function () {
     $('dailyResult').classList.add('hidden-el'); $('settings').classList.remove('hidden-el');
     $('board').classList.remove('hidden-el');
     $('dailyBtns').classList.remove('hidden-el'); renderA2hs(); resetGiveUp();
-    startTimer(); renderOptions(); renderExpr();
+    startTimer(); renderOptions(); renderExpr(); renderHint();
   }
   $('dailyStartBtn').addEventListener('click', () => {
     S.start = Date.now(); S.tries = 0; S.hint = false; S.hintAt = null; saveProgress(); beginDailyBoard();
@@ -1264,6 +1302,7 @@ if (typeof document !== 'undefined') (function () {
     if (t === 'daily') { setCfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)}); showDaily(); }
     else if (t === 'archive') showArchive();
     else { store.set('uEver', true); setCfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}); showUnlimited(); }
+    renderHint();
   }
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   function openStats() { renderStats(); $('statsModal').classList.add('show'); }
