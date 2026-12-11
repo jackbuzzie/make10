@@ -269,3 +269,4 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .a2hs-how{margin-top:4px;line-height:1.5;}
 #unlimitedBtns.hidden-el + #dailyBtns.hidden-el + .a2hs{display:none;}
 #a2hsPlay{margin-top:0;}
+#dailyStart .digits{cursor:pointer;}

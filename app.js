@@ -487,6 +487,8 @@ if (typeof document !== 'undefined') (function () {
     $('dailyBtns').classList.remove('hidden-el'); renderA2hs(); resetGiveUp();
     startTimer(); renderOptions(); renderExpr(); renderHint();
   }
+  // tapping the ? tiles starts too
+  document.querySelector('#dailyStart .digits').addEventListener('click', () => $('dailyStartBtn').click());
   $('dailyStartBtn').addEventListener('click', () => {
     S.start = Date.now(); S.tries = 0; S.hint = false; S.hintAt = null; saveProgress(); beginDailyBoard();
     // today's daily started: logged so dailies left unfinished show up in the solve rate
