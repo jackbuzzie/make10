@@ -658,7 +658,7 @@ if (typeof document !== 'undefined') (function () {
       $('cFastLbl').textContent = st.fasterThan == null ? 'To solve today' : 'Faster than';
       // the answer on show (Play again answers can be flipped through): share of today's solvers who found it
       const raw = shownRaw(rec), day = S.day;
-      $('cRareNum').textContent = raw === rec.raw ? st.answerShare + '%' : '–';
+      setFound(raw === rec.raw ? {found: st.sameAnswer, solvers: st.solved} : null);
       if (raw && st.solved) showFound(day, raw);
     }
     $('cRateNum').textContent = st.solveRate == null ? '–' : st.solveRate + '%';
@@ -775,12 +775,30 @@ if (typeof document !== 'undefined') (function () {
   }
   const foundCache = {}, foundNow = {}; // foundNow: the latest /found reply for each answer, for the share text
   function showFound(day, raw) {
-    foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) $('cRareNum').textContent = Math.round(100 * f.found / f.solvers) + '%'; });
+    foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) setFound(f); });
+  }
+  // under Play again: how many answers you haven't found (any setting), and how many nobody has found yet today
+  function renderAnsLeft() {
+    const box = $('ansLeft'), rec = dailyRecord(), mine = foundKeys();
+    if (!rec || !rec.solved || !mine) { box.classList.add('hidden-el'); return; }
+    const all = [...allAnswerKeys()], more = all.filter(k => !mine.has(k)).length;
+    if (!more) { box.classList.add('hidden-el'); return; }
+    const f = foundNow[S.day + rec.raw], seen = f && f.keys ? new Set(f.keys) : null;
+    const nobody = seen ? all.filter(k => !seen.has(k)).length : 0;
+    box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
+      '<div class="sub">' + (nobody ? 'Find one first for 🥇 or 🦄' : 'Find them all for 💯') + '</div>';
+    box.classList.remove('hidden-el');
+  }
+  // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
+  function setFound(f) {
+    const uniq = !!(f && f.found === 1 && f.solvers >= MIN_PLAYERS && f.top != null && f.top >= 2);
+    $('cRareNum').textContent = !f || f.found == null ? '–' : uniq ? '🦄' : f.found.toLocaleString();
+    $('cRareLbl').textContent = uniq ? 'Unique answer' : f && f.found === 1 ? 'Only you so far' : 'Found this answer';
   }
   function foundShare(day, raw) {
     const k = day + raw;
     if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId()).then(r => r.ok ? r.json() : null).catch(() => null)
-      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && igCache) prepIg(); } return f; });
+      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; setTimeout(renderAnsLeft); if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && igCache) prepIg(); } return f; });
     return foundCache[k];
   }
   function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
@@ -797,6 +815,7 @@ if (typeof document !== 'undefined') (function () {
     S.gaveUpIdx = (S.gaveUpIdx + 1) % n; showGaveUpAnswer();
   });
   function showResult(rec) {
+    setTimeout(renderAnsLeft);
     // never played Unlimited: its button is tinted 'Try Unlimited' with a line underneath
     const tryU = !store.get('uEver', false) && !store.get('bestStreak', 0); // a best Unlimited streak means you've played it before
     $('toUnlimitedBtn').textContent = tryU ? 'Try Unlimited' : 'Unlimited'; $('toUnlimitedBtn').classList.toggle('try', tryU);
@@ -873,6 +892,18 @@ if (typeof document !== 'undefined') (function () {
     set('rate', played ? Math.round(100 * solved / played) + '%' : '–');
     set('avg', solved && sum ? fmtTime(sum / solved) : '–');
   }
+  // badges: tap one to see how it's earned
+  const BADGE_HOW = {
+    unique: '🦄 <b>Unique</b>: nobody else found it that day',
+    first: '🥇 <b>First</b>: the first to find an answer others found later',
+    fancy: '🎩 <b>Fancy</b>: 3+ advanced operators, or 2 stacked',
+    all: '💯 <b>Found all</b>: every answer, on every setting'};
+  document.querySelectorAll('.stats.badges [data-b]').forEach(el => el.addEventListener('click', () => {
+    const on = !el.classList.contains('on');
+    document.querySelectorAll('.stats.badges [data-b]').forEach(e => e.classList.remove('on'));
+    el.classList.toggle('on', on);
+    $('badgeInfo').innerHTML = on ? BADGE_HOW[el.dataset.b] : 'Tap a badge to see how to earn it';
+  }));
   // More stats: open or closed as you last left it
   $('moreStats').classList.toggle('hidden-el', !store.get('moreStats', false));
   $('moreStatsBtn').textContent = store.get('moreStats', false) ? 'Fewer stats' : 'More stats';
