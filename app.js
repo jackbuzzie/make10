@@ -238,10 +238,10 @@ if (typeof document !== 'undefined') (function () {
     else { S.tokens.splice(k, 1); S.cur = k; } // the next digit tapped fills this gap
     feedback(''); renderExpr();
   }
-  // hint (back Dec 2026 as an opt-in button): appears after 90s on a daily or archive run (not Play again);
+  // hint (back Dec 2026 as an opt-in button): appears after 60s (most give-ups came after a minute) on a daily or archive run (not Play again);
   // using it marks the solve 💡 in the share text (no asterisk on times). Each hint points at one answer's route,
   // e.g. 'Try making 18, then take away the 8'; Another steps to a different answer's route. Any answer still counts.
-  var HINT_AFTER = 90000;
+  var HINT_AFTER = 60000;
   function hintOf(a) {
     if (/[\^r!]/.test(a) || /\d\d/.test(a)) return null; // simple, unjoined answers make the clearest hints
     const val = x => { try { const v = Function('return (' + x + ')')(); return Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : null; } catch (e) { return null; } };
