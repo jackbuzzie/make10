@@ -649,19 +649,19 @@ if (typeof document !== 'undefined') (function () {
     const box = $('community');
     if (!st.players || st.players < MIN_PLAYERS) { box.classList.add('hidden-el'); return; }
     box.classList.remove('hidden-el');
-    const mine = rec.solved && st.answerShare != null;
-    // Faster than ranks your first solve, so it's hidden while a later answer is on show
-    const firstOnShow = !(S.shareLevel > 0) && !(S.ansIdx > 0);
-    $('cFast').classList.toggle('hide', !mine || !firstOnShow); $('cRare').classList.toggle('hide', !mine);
+    const mine = !!rec.solved;
+    // Faster than ranks your first solve (sent from this device), so it's hidden while a later answer is on show
+    const fast = mine && st.answerShare != null && !(S.shareLevel > 0) && !(S.ansIdx > 0);
+    $('cFast').classList.toggle('hide', !fast); $('cRare').classList.toggle('hide', !mine);
     const stats = $('community').querySelector('.stats');
-    stats.classList.toggle('c1', !mine); stats.classList.toggle('c2', mine && !firstOnShow);
+    stats.classList.toggle('c1', !mine); stats.classList.toggle('c2', mine && !fast);
     if (mine) {
       $('cFastNum').textContent = (st.fasterThan == null ? '1st' : st.fasterThan + '%');
       $('cFast').title = '';
       $('cFastLbl').textContent = st.fasterThan == null ? 'To solve today' : 'Faster than';
       // the answer on show (Play again answers can be flipped through): share of today's solvers who found it
       const raw = shownRaw(rec), day = S.day;
-      setFound(raw === rec.raw ? {found: st.sameAnswer, solvers: st.solved} : null);
+      setFound(raw === rec.raw && st.sameAnswer != null ? {found: st.sameAnswer, solvers: st.solved} : null);
       if (raw && st.solved) showFound(day, raw);
     }
     $('cRateNum').textContent = st.solveRate == null ? '–' : st.solveRate + '%';
@@ -669,7 +669,7 @@ if (typeof document !== 'undefined') (function () {
     // fewer, wider bars while there are few players, so the chart isn't mostly gaps
     const g = st.players < 40 ? 2 : 1, raw = st.histogram;
     // orange bar: when the answer on show was found (flips with it), else your first solve
-    const t = rec.solved ? shownTime(rec) : null, mineB = raw.mine == null ? null : t == null ? raw.mine : Math.min(raw.counts.length - 1, Math.floor(t / raw.step));
+    const t = rec.solved ? shownTime(rec) : null, mineB = t != null ? Math.min(raw.counts.length - 1, Math.floor(t / raw.step)) : raw.mine;
     const h = {step: raw.step * g, mine: mineB == null ? null : Math.floor(mineB / g),
       counts: Array.from({length: Math.ceil(raw.counts.length / g)}, (_, i) => raw.counts.slice(i * g, i * g + g).reduce((x, y) => x + y, 0))};
     const n = h.counts.length, top = Math.max(1, ...h.counts), w = 240 / n;
@@ -866,7 +866,7 @@ if (typeof document !== 'undefined') (function () {
       const side = (l, li) => {
         const as = answersOf(l, rec), ai = l === pick ? i : 0;
         const raw = (l.raws && l.raws[ai]) || (li === 0 && ai === 0 && rec.raw) || textToRaw(as[ai] || ''), key = raw && canonKey(raw);
-        const got = [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && Array.isArray(bd[b]) && bd[b].includes(key)).map(([, e]) => e).join('');
+        const got = [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, e]) => e).join('');
         const txt = (got ? got + ' ' : '') + (as.length > 1 ? (ai + 1) + '/' + as.length : '');
         return txt.trim() ? '<span class="lv-side">' + txt.trim() + '</span>' : '';
       };
@@ -903,7 +903,7 @@ if (typeof document !== 'undefined') (function () {
     set('best', times.length ? fmtTime(Math.min(...times)) : '–');
     // badges: how many times each was earned (dailies and archive, on this device); two unique answers in a day count as two
     const b = Object.values(store.get('badges', {}));
-    ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeCount(d[k]), 0)));
+    ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeList(d, k).length, 0)));
     // answers found on dailies: each different answer once per day (Play again included), sorted by what it actually uses:
     // Hard = digits in carriage order, Advanced = ^ √ !, Joining = two digits side by side
     let total = 0, days = 0, hard = 0, adv = 0, join = 0, solved = 0, sum = 0;
@@ -967,10 +967,16 @@ if (typeof document !== 'undefined') (function () {
   }
   // remember a badge the share text has shown: once per answer for each kind (Found them all once per day).
   // stored per day as a list of answer keys; an older 1 (one per day) is taken to be the answer seen first
-  function badgeCount(v) { return Array.isArray(v) ? v.length : v ? 1 : 0; }
-  function earnBadges(day, got, key) {
+  // a day's badges of one kind; an answer someone else found later is 🥇 (if you were first), no longer 🦄
+  function badgeList(d, k) {
+    const v = d[k]; if (!Array.isArray(v)) return v ? [null] : [];
+    return k === 'unique' && Array.isArray(d.first) ? v.filter(x => !d.first.includes(x)) : v;
+  }
+  function earnBadges(day, got, key, live) {
     const all = store.get('badges', {}), d = all[day] || {};
     let changed = false;
+    // live numbers say it's no longer unique: take the 🦄 back
+    if (live && !got.unique && Array.isArray(d.unique) && d.unique.includes(key)) { d.unique = d.unique.filter(x => x !== key); changed = true; }
     for (const k of Object.keys(got)) {
       if (!got[k]) continue;
       const id = k === 'all' ? 'all' : key;
@@ -1029,7 +1035,7 @@ if (typeof document !== 'undefined') (function () {
     // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two),
     // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
     const fancy = !!sr && isFancy(sr);
-    if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?');
+    if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?', !!fd);
     lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
       streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
       badges: [...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
