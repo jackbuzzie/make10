@@ -794,10 +794,21 @@ if (typeof document !== 'undefined') (function () {
     if (!more) { box.classList.add('hidden-el'); return; }
     const f = foundNow[S.day + rec.raw], seen = f && f.keys ? new Set(f.keys) : null;
     const nobody = seen ? all.filter(k => !seen.has(k)).length : 0;
+    // tap: found / total on each setting that has answers, strictest first
+    let rows = '';
+    if (S.ansLeftOpen) {
+      const sets = [];
+      for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
+      rows = '<div class="ans-sets">' + sets.sort((a, b) => rank(b) - rank(a)).map(c => {
+        const ks = [...keysOn(c)]; if (!ks.length) return '';
+        return '<div><span>' + label(c) + '</span><b>' + ks.filter(k => mine.has(k)).length + ' of ' + ks.length + '</b></div>';
+      }).join('') + '</div>';
+    }
     box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
-      '<div class="sub">' + (nobody ? 'Find one first for 🥇 or 🦄' : 'Find them all for 💯') + '</div>';
+      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (S.ansLeftOpen ? '' : ' | ' + TAP + ' for each setting') + '</div>' + rows;
     box.classList.remove('hidden-el');
   }
+  $('ansLeft').addEventListener('click', () => { S.ansLeftOpen = !S.ansLeftOpen; renderAnsLeft(); });
   // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
   function setFound(f) {
     const uniq = !!(f && f.found === 1 && f.solvers >= MIN_PLAYERS && f.top != null && f.top >= 2);
@@ -825,10 +836,9 @@ if (typeof document !== 'undefined') (function () {
   });
   function showResult(rec) {
     setTimeout(renderAnsLeft);
-    // never played Unlimited: its button is tinted 'Try Unlimited' with a line underneath
+    // never played Unlimited: its button is tinted 'Try Unlimited'
     const tryU = !store.get('uEver', false) && !store.get('bestStreak', 0); // a best Unlimited streak means you've played it before
     $('toUnlimitedBtn').textContent = tryU ? 'Try Unlimited' : 'Unlimited'; $('toUnlimitedBtn').classList.toggle('try', tryU);
-    $('tryUnlNote').classList.toggle('hidden-el', !tryU);
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     renderA2hs();
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
@@ -839,10 +849,21 @@ if (typeof document !== 'undefined') (function () {
     if (rec.solved) {
       $('resTitle').textContent = 'you made10';
       const lv = levelsOf(rec), pick = pickedLevel(rec);
-      $('resSub').innerHTML = lv.length > 1
-        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, i) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + i + '">' + label(l) + ' <b>' + fmtTime(l.time) + '</b></button>').join('')
-        : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(rec.time) + '</b> | ' + modeTxt;
       const all = answersOf(pick, rec), n = all.length, i = Math.min(S.ansIdx || 0, n - 1), ans = all[i];
+      // the highlighted time is when the answer on show was found (answers saved before times were kept show the first time)
+      const tOf = l => l === pick && i > 0 && l.times && l.times[i] != null ? l.times[i] : l.time;
+      // on the right: the badges the answer on show earned, and which answer it is (1/2) when a setting has more than one
+      const bd = store.get('badges', {})[S.day] || {};
+      const side = (l, li) => {
+        const as = answersOf(l, rec), ai = l === pick ? i : 0;
+        const raw = (l.raws && l.raws[ai]) || (li === 0 && ai === 0 && rec.raw) || textToRaw(as[ai] || ''), key = raw && canonKey(raw);
+        const got = [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && Array.isArray(bd[b]) && bd[b].includes(key)).map(([, e]) => e).join('');
+        const txt = (got ? got + ' ' : '') + (as.length > 1 ? (ai + 1) + '/' + as.length : '');
+        return txt.trim() ? '<span class="lv-side">' + txt.trim() + '</span>' : '';
+      };
+      $('resSub').innerHTML = lv.length > 1
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b>' + lv.map((l, k) => '<button type="button" class="res-level' + (l === pick ? ' on' : '') + '" data-lv="' + k + '"><span>' + label(l) + ' <b>' + fmtTime(tOf(l)) + '</b></span>' + side(l, k) + '</button>').join('')
+        : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(tOf(pick)) + '</b> | ' + modeTxt;
       $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', n > 1);
       if (ans) $('resSolution').innerHTML = (n > 1 ? '<div class="sol-count">Answer ' + (i + 1) + ' of ' + n + ' | ' + TAP.toLowerCase() + ' for another</div>' : '') + richExpr(ans + ' = 10');
     } else {
@@ -954,6 +975,13 @@ if (typeof document !== 'undefined') (function () {
   function shareTime(ms) { const t = Math.floor(ms / 1000), m = Math.floor(t / 60), x = t % 60; return m ? m + 'm ' + x + 's' : x + 's'; }
   // every answer the game knows for today's carriage, on any setting (the list Show answer goes through), as answer keys
   const allKeysCache = {};
+  // answer keys on one setting (cached per carriage and setting)
+  function keysOn(c) {
+    const k = S.digits.join('') + label(c);
+    if (!allKeysCache[k]) allKeysCache[k] = new Set(allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999)
+      .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
+    return allKeysCache[k];
+  }
   function allAnswerKeys() {
     const d = S.digits.join('');
     if (!allKeysCache[d]) allKeysCache[d] = new Set(allAnswers(S.digits, {adv: true, join: true}, false, 999)
