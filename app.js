@@ -410,6 +410,9 @@ if (typeof document !== 'undefined') (function () {
     $('resDiff').innerHTML = SHOW_DIFF ? 'Difficulty <b>' + diffPct + '%</b>' : ''; $('resDiff').classList.toggle('hidden-el', !SHOW_DIFF);
     document.querySelector('.carriage-meta').classList.remove('hidden-el');
     $('dailyStartTitle').textContent = 'daily carriage #' + n;
+    // your streak above Start (today's daily only), from 2 days up
+    const sk = arch ? 0 : streaks(dailyAll()).cur;
+    $('startStreak').innerHTML = '🔥 ' + sk + '-day streak <span>| keep it going</span>'; $('startStreak').classList.toggle('hidden-el', sk < 2);
     $('dailyDiff').innerHTML = SHOW_DIFF ? (arch ? shortDate(S.day) + ' | ' : '') + 'Difficulty <b>' + diffPct + '%</b>' : arch ? shortDate(S.day) : '';
     $('timerLabel').textContent = 'Daily';
     document.querySelector('.timer-wrap').classList.remove('hidden-el');
@@ -757,6 +760,10 @@ if (typeof document !== 'undefined') (function () {
     S.gaveUpIdx = (S.gaveUpIdx + 1) % n; showGaveUpAnswer();
   });
   function showResult(rec) {
+    // never played Unlimited: its button is tinted 'Try Unlimited' with a line underneath
+    const tryU = !store.get('uEver', false) && !store.get('bestStreak', 0); // a best Unlimited streak means you've played it before
+    $('toUnlimitedBtn').textContent = tryU ? 'Try Unlimited' : 'Unlimited'; $('toUnlimitedBtn').classList.toggle('try', tryU);
+    $('tryUnlNote').classList.toggle('hidden-el', !tryU);
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     renderA2hs();
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
@@ -1256,7 +1263,7 @@ if (typeof document !== 'undefined') (function () {
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     if (t === 'daily') { setCfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)}); showDaily(); }
     else if (t === 'archive') showArchive();
-    else { setCfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}); showUnlimited(); }
+    else { store.set('uEver', true); setCfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}); showUnlimited(); }
   }
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   function openStats() { renderStats(); $('statsModal').classList.add('show'); }

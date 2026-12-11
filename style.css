@@ -156,6 +156,10 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .stat-label{font-size:.75rem;color:var(--muted);font-weight:500;margin-top:2px;}
 .stats.badges{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);}
 .stats.badges .stat-num{font-size:1.15rem;}
+.start-streak{margin:-4px 0 16px;font-weight:700;font-size:1rem;text-align:center;}
+.start-streak span{color:var(--muted);font-weight:500;}
+.btn.try{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent;font-weight:700;}
+.try-unl{text-align:center;color:var(--muted);font-size:.8rem;margin-top:8px;}
 .ans-line{text-align:center;color:var(--muted);font-size:.9rem;margin:10px 0 0;}
 .ans-line b{color:var(--text);}
 .link-btn.more-btn{margin:4px auto 0;}
