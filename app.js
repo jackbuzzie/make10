@@ -1374,6 +1374,12 @@ if (typeof document !== 'undefined') (function () {
     syncCall({action: 'unlink'}).then(() => { store.set('sync', null); syncDevices = 0; closeSync(); toast('Unlinked'); }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; });
   });
   if (syncCode()) syncNow(); // catch up with your other devices when the page opens
+  // and again whenever you come back to the tab or app (a result from your other device shows without a reload)
+  let lastSync = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !syncCode() || Date.now() - lastSync < 10000) return;
+    lastSync = Date.now(); syncNow();
+  });
   $('statsModal').addEventListener('click', e => { if (e.target.id === 'statsModal') closeStats(); });
   function openHelp() { $('helpModal').classList.add('show'); }
   function closeHelp() { $('helpModal').classList.remove('show'); store.set('seenHelp', true); }
