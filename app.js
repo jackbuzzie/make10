@@ -449,8 +449,13 @@ if (typeof document !== 'undefined') (function () {
     document.querySelector('.carriage-meta').classList.remove('hidden-el');
     $('dailyStartTitle').textContent = 'daily carriage #' + n;
     // your streak above Start (today's daily only), from 2 days up
-    const sk = arch ? 0 : streaks(dailyAll()).cur;
-    $('startStreak').innerHTML = '🔥 ' + sk + '-day streak <span>| keep it going</span>'; $('startStreak').classList.toggle('hidden-el', sk < 2);
+    // and with no streak going, a nudge to start one (archive days don't count)
+    const st = streaks(dailyAll()), sk = arch ? 0 : st.cur;
+    $('startStreak').innerHTML = sk >= 2 ? '🔥 ' + sk + '-day streak <span>| keep it going</span>'
+      : sk === 1 ? '🔥 1-day streak'
+      : st.max >= 2 ? '🔥 Start a new streak <span>| your best is ' + st.max + '</span>'
+      : '🔥 Start a streak';
+    $('startStreak').classList.toggle('hidden-el', !!arch);
     $('dailyDiff').innerHTML = SHOW_DIFF ? (arch ? shortDate(S.day) + ' | ' : '') + 'Difficulty <b>' + diffPct + '%</b>' : arch ? shortDate(S.day) : '';
     $('timerLabel').textContent = 'Daily';
     document.querySelector('.timer-wrap').classList.remove('hidden-el');
