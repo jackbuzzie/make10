@@ -802,7 +802,40 @@ if (typeof document !== 'undefined') (function () {
     // badges: how many times each was earned (dailies and archive, on this device); two unique answers in a day count as two
     const b = Object.values(store.get('badges', {}));
     ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeCount(d[k]), 0)));
+    // answers found on dailies: each different answer once per day (Play again included), sorted by what it actually uses:
+    // Hard = digits in carriage order, Advanced = ^ √ !, Joining = two digits side by side
+    let total = 0, days = 0, hard = 0, adv = 0, join = 0, solved = 0, sum = 0;
+    for (const rec of Object.values(all)) {
+      if (!rec || !rec.solved) continue;
+      solved++; if (rec.time) sum += rec.time;
+      const seen = new Map();
+      levelsOf(rec).forEach((l, i) => answersOf(l, rec).forEach((a, k) => {
+        const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || textToRaw(a);
+        const key = raw && canonKey(raw); if (key && !seen.has(key)) seen.set(key, raw);
+      }));
+      if (seen.size) days++;
+      for (const raw of seen.values()) {
+        total++;
+        const ds = (raw.match(/\d/g) || []).map(Number);
+        if (ds.every((d, j) => d === j)) hard++;
+        if (/[\^r!]/.test(raw)) adv++;
+        if (/\d\d/.test(raw)) join++;
+      }
+    }
+    set('answers', total); set('answers-word', total === 1 ? 'answer' : 'answers');
+    set('carriages', days); set('carriages-word', days === 1 ? 'carriage' : 'carriages');
+    set('hard-easy', hard + ' | ' + (total - hard)); set('simple-adv', (total - adv) + ' | ' + adv); set('joining', join);
+    const played = Object.keys(all).length;
+    set('rate', played ? Math.round(100 * solved / played) + '%' : '–');
+    set('avg', solved && sum ? fmtTime(sum / solved) : '–');
   }
+  // More stats: open or closed as you last left it
+  $('moreStats').classList.toggle('hidden-el', !store.get('moreStats', false));
+  $('moreStatsBtn').textContent = store.get('moreStats', false) ? 'Fewer stats' : 'More stats';
+  $('moreStatsBtn').addEventListener('click', () => {
+    const open = $('moreStats').classList.toggle('hidden-el') === false; store.set('moreStats', open);
+    $('moreStatsBtn').textContent = open ? 'Fewer stats' : 'More stats';
+  });
   // reads a raw answer (digit slots 0-3, + - * / ( ) ^ r !) as a tree: 3+ advanced moves, or 2 stacked
   function isFancy(raw) {
     let i = 0; const pk = () => raw[i], ADV = {'^': 1, 'r': 1, '!': 1};
