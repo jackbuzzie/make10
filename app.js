@@ -805,13 +805,16 @@ if (typeof document !== 'undefined') (function () {
     if (!more) { box.classList.add('hidden-el'); return; }
     const f = foundNow[S.day + rec.raw], seen = f && f.keys ? new Set(f.keys) : null;
     const nobody = seen ? all.filter(k => !seen.has(k)).length : 0;
-    // tap: found / total on each setting that has answers, strictest first
+    // tap: found / total on each setting that has answers, strictest first. Each answer counts once, on the
+    // strictest setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced)
     let rows = '';
     if (S.ansLeftOpen) {
       const sets = [];
       for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
-      rows = '<div class="ans-sets">' + sets.sort((a, b) => rank(b) - rank(a)).map(c => {
-        const ks = [...keysOn(c)]; if (!ks.length) return '';
+      sets.sort((a, b) => rank(b) - rank(a));
+      const placed = new Set();
+      rows = '<div class="ans-sets">' + sets.map(c => {
+        const ks = [...keysOn(c)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); if (!ks.length) return '';
         return '<div><span>' + label(c) + '</span><b>' + ks.filter(k => mine.has(k)).length + ' of ' + ks.length + '</b></div>';
       }).join('') + '</div>';
     }
