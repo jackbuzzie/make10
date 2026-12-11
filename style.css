@@ -144,6 +144,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .sol-count{font-size:.75rem;font-weight:600;color:var(--muted);margin-bottom:4px;}
 .community{margin-top:16px;}
 .stats.c3{grid-template-columns:repeat(3,1fr);}
+.stats.c2{grid-template-columns:repeat(2,1fr);}
 .stats.c1{grid-template-columns:1fr;}
 .community .hide{display:none;}
 .curve{display:block;width:100%;height:56px;margin-top:14px;}

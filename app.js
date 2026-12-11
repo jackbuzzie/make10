@@ -650,8 +650,11 @@ if (typeof document !== 'undefined') (function () {
     if (!st.players || st.players < MIN_PLAYERS) { box.classList.add('hidden-el'); return; }
     box.classList.remove('hidden-el');
     const mine = rec.solved && st.answerShare != null;
-    $('cFast').classList.toggle('hide', !mine); $('cRare').classList.toggle('hide', !mine);
-    $('community').querySelector('.stats').classList.toggle('c1', !mine);
+    // Faster than ranks your first solve, so it's hidden while a later answer is on show
+    const firstOnShow = !(S.shareLevel > 0) && !(S.ansIdx > 0);
+    $('cFast').classList.toggle('hide', !mine || !firstOnShow); $('cRare').classList.toggle('hide', !mine);
+    const stats = $('community').querySelector('.stats');
+    stats.classList.toggle('c1', !mine); stats.classList.toggle('c2', mine && !firstOnShow);
     if (mine) {
       $('cFastNum').textContent = (st.fasterThan == null ? '1st' : st.fasterThan + '%');
       $('cFast').title = '';
