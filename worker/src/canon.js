@@ -57,22 +57,29 @@ function chain(n, ops, sign, out) {
   if (n.op === 'neg' && ops === '+-') chain(n.a, ops, !sign, out); // −x + 4 is the same answer as 4 − x
   else if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
   else if (n.op === ops[1]) { chain(n.a, ops, sign, out); chain(n.b, ops, !sign, out); }
+  else if (ops === '+-' && (n.op === '*' || n.op === '/')) { const p = prodKey(n); out.push((sign !== p.neg ? '' : '~') + p.k); } // a − b × (c − d) = a + b × (d − c)
   else out.push((sign ? '' : '~') + key(n));
   return out;
 }
 function prodKey(n) {
   // a product or quotient; √a × √b and √a ÷ √b count as √(a × b) and √(a ÷ b) (the same answer by the rules of roots)
-  const parts = [];
+  const parts = []; let neg = false;
+  // a bracketed sum in a product is written whichever way round sorts first; the sign that carries is handed to the sum around it
   (function walk(x, sign) { if (x.op === '*') { walk(x.a, sign); walk(x.b, sign); } else if (x.op === '/') { walk(x.a, sign); walk(x.b, !sign); } else parts.push({n: x, sign}); })(n, true);
-  const roots = parts.filter(p => p.n.op === 'r'), out = parts.filter(p => p.n.op !== 'r').map(p => (p.sign ? '' : '~') + key(p.n));
+  const roots = parts.filter(p => p.n.op === 'r'), out = parts.filter(p => p.n.op !== 'r').map(p => {
+    if (!['+', '-', 'neg'].includes(p.n.op)) return (p.sign ? '' : '~') + key(p.n);
+    const a = '[' + chain(p.n, '+-', true, []).sort().join(',') + ']', b = '[' + chain(p.n, '+-', false, []).sort().join(',') + ']';
+    if (b < a) neg = !neg;
+    return (p.sign ? '' : '~') + (b < a ? b : a);
+  });
   if (roots.length > 1) { const inner = []; roots.forEach(p => chain(p.n.a, '*/', p.sign, inner)); out.push('r(' + (inner.length === 1 && inner[0][0] !== '~' ? inner[0] : '{' + inner.sort().join(',') + '}') + ')'); }
   else roots.forEach(p => out.push((p.sign ? '' : '~') + key(p.n)));
-  return out.length === 1 && out[0][0] !== '~' ? out[0] : '{' + out.sort().join(',') + '}';
+  return {k: out.length === 1 && out[0][0] !== '~' ? out[0] : '{' + out.sort().join(',') + '}', neg};
 }
 function key(n) {
   if (n.num != null) return n.num;
   if (n.op === '+' || n.op === '-' || n.op === 'neg') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
-  if (n.op === '*' || n.op === '/') return prodKey(n);
+  if (n.op === '*' || n.op === '/') { const p = prodKey(n); return p.neg ? '[~' + p.k + ']' : p.k; }
   if (n.op === '^') return 'p(' + key(n.a) + ',' + key(n.b) + ')';
   if (n.op === 'r') return 'r(' + key(n.a) + ')';
   return 'f(' + key(n.a) + ')';
