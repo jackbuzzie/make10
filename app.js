@@ -1121,7 +1121,7 @@ if (typeof document !== 'undefined') (function () {
     if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1, setFirst, fast, every}, (sr && canonKey(sr)) || sr || '?', !!fd, label(pick));
     lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
       streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
-      badges: badges.slice(0, 2)} : null; // the image: the first 2
+      badges} : null;
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
@@ -1172,6 +1172,12 @@ if (typeof document !== 'undefined') (function () {
   function igSettings(d) { return [d.diff === 'hard' ? 'Hard' : 'Easy', d.ops === 'advanced' ? 'Advanced' : 'Simple', ...(d.join === 'on' ? ['Join'] : [])].join(' | '); }
   const toBlob = cv => new Promise(r => cv.toBlob(r, 'image/png'));
   async function igFonts() { try { await Promise.all(['600', '700', '800'].map(w => document.fonts.load(w + ' 40px ' + IGF))); } catch (e) {} }
+  // split items into rows no wider than max (measured with the context's current font), gap between items
+  function wrapRows(c, items, max, gap, pad = 0) {
+    const rows = [[]]; let w = 0;
+    items.forEach(t => { const iw = c.measureText(t).width + pad; if (rows[rows.length - 1].length && w + gap + iw > max) { rows.push([]); w = 0; } w += (rows[rows.length - 1].length ? gap : 0) + iw; rows[rows.length - 1].push(t); });
+    return rows.filter(r => r.length);
+  }
   function drawStory(d) {
     const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; const c = cv.getContext('2d');
     c.fillStyle = '#f7f8fa'; c.fillRect(0, 0, 1080, 1920); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
@@ -1187,13 +1193,17 @@ if (typeof document !== 'undefined') (function () {
     c.fillStyle = '#6b7280'; c.font = '700 40px ' + IGF; c.fillText(igSettings(d), 540, 1220);
     const pills = [...d.badges, ...(d.streak >= 2 ? ['🔥 ' + d.streak] : [])];
     c.font = '700 36px ' + IGF;
-    const pw = pills.map(t => c.measureText(t).width + 64), tot = pw.reduce((a, b) => a + b, 0) + 18 * (pills.length - 1);
-    let px = 540 - tot / 2;
-    pills.forEach((t, i) => {
-      c.save(); c.shadowColor = 'rgba(20,30,50,.07)'; c.shadowBlur = 20; c.shadowOffsetY = 6; rrect(c, px, 1290, pw[i], 76, 38); c.fillStyle = '#fff'; c.fill(); c.restore();
-      c.fillStyle = '#1a1a1a'; c.fillText(t, px + pw[i] / 2, 1341); px += pw[i] + 18;
+    // every badge, in rows that fit
+    const rows = wrapRows(c, pills, 980, 18, 64);
+    rows.forEach((row, r) => {
+      const y = 1290 + r * 94, pw = row.map(t => c.measureText(t).width + 64), tot = pw.reduce((a, b) => a + b, 0) + 18 * (row.length - 1);
+      let px = 540 - tot / 2;
+      row.forEach((t, i) => {
+        c.save(); c.shadowColor = 'rgba(20,30,50,.07)'; c.shadowBlur = 20; c.shadowOffsetY = 6; rrect(c, px, y, pw[i], 76, 38); c.fillStyle = '#fff'; c.fill(); c.restore();
+        c.fillStyle = '#1a1a1a'; c.fillText(t, px + pw[i] / 2, y + 51); px += pw[i] + 18;
+      });
     });
-    c.fillStyle = '#c46f00'; c.font = '700 40px ' + IGF; c.fillText('make10game.com', 540, 1620);
+    c.fillStyle = '#c46f00'; c.font = '700 40px ' + IGF; c.fillText('make10game.com', 540, Math.max(1620, 1290 + rows.length * 94 + 110));
     return cv;
   }
   // stickers: see-through, white or black ink. full: everything; digits: carriage + time; time: just the time
@@ -1246,7 +1256,9 @@ if (typeof document !== 'undefined') (function () {
     }
     const W = 760, cols = [[fmtTime(d.ms), 'TIME'], [d.diff === 'hard' ? 'Hard' : 'Easy', 'MODE'], ...(d.streak >= 2 ? [['🔥 ' + d.streak, 'STREAK']] : [])];
     const extra = [d.ops === 'advanced' ? 'Advanced' : '', d.join === 'on' ? 'Join' : ''].filter(Boolean).join(' | ');
-    const H = 560 + (d.badges.length ? 50 : 0) + (extra ? 40 : 0);
+    const m = document.createElement('canvas').getContext('2d'); m.font = '700 30px ' + IGF;
+    const lines = wrapRows(m, d.badges, W - 60, m.measureText(' | ').width).map(r => r.join(' | ')); // every badge, wrapped
+    const H = 560 + lines.length * 48 + (lines.length ? 2 : 0) + (extra ? 40 : 0);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
     c.font = '700 26px ' + IGF; c.fillText('DAILY CARRIAGE #' + d.no, W / 2, 70);
     tiles(c, W, 100, 104, 134, 18, 78);
@@ -1254,7 +1266,7 @@ if (typeof document !== 'undefined') (function () {
     cols.forEach(([v, k], i) => { c.font = '800 64px ' + IGF; c.fillText(v, cx0 + i * cw, 340); c.font = '700 22px ' + IGF; c.fillText(k, cx0 + i * cw, 380); });
     let y = 380;
     if (extra) { y += 46; c.font = '700 26px ' + IGF; c.fillText(extra, W / 2, y); }
-    if (d.badges.length) { y += 52; c.font = '700 30px ' + IGF; c.fillText(d.badges.join(' | '), W / 2, y); }
+    lines.forEach((l, i) => { y += i ? 48 : 52; c.font = '700 30px ' + IGF; c.fillText(l, W / 2, y); });
     c.font = '800 46px ' + IGF; c.fillText('make10', W / 2, y + 80);
     return cv;
   }
