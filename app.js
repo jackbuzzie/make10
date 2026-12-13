@@ -821,20 +821,20 @@ if (typeof document !== 'undefined') (function () {
     const nobody = seen ? all.filter(k => !seen.has(k)).length : 0;
     // tap: found / total on each setting that has answers, strictest first. Each answer counts once, on the
     // strictest setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced)
-    let rows = '';
-    if (S.ansLeftOpen) {
-      const sets = [];
-      for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
-      sets.sort((a, b) => rank(b) - rank(a));
-      const placed = new Set();
-      rows = '<div class="ans-sets">' + sets.map(c => {
-        const ks = [...keysOn(c)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); if (!ks.length) return '';
-        return '<div><span>' + label(c) + '</span><b>' + ks.filter(k => mine.has(k)).length + ' of ' + ks.length + '</b></div>';
-      }).join('') + '</div>';
-    }
+    const sr = settingRows(), covered = sr.filter(r => r.ks.some(k => mine.has(k))).length;
+    const rows = S.ansLeftOpen ? '<div class="ans-sets">' + sr.map(r => '<div><span>' + label(r.c) + '</span><b>' + r.ks.filter(k => mine.has(k)).length + ' of ' + r.ks.length + '</b></div>').join('') + '</div>' : '';
     box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
-      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (S.ansLeftOpen ? '' : ' | ' + TAP + ' for more') + '</div>' + rows;
+      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (S.ansLeftOpen ? '' : ' | ' + TAP + ' for more') + '</div>' +
+      (sr.length > 1 && covered < sr.length ? '<div class="sub">🎛️ <b>' + covered + '</b> of ' + sr.length + ' settings</div>' : '') + rows;
     box.classList.remove('hidden-el');
+  }
+  // the settings that have answers of their own, strictest first: each answer counts once, on the strictest
+  // setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced). 🎛️ = one from each
+  function settingRows() {
+    const sets = [], placed = new Set();
+    for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
+    sets.sort((a, b) => rank(b) - rank(a));
+    return sets.map(c => { const ks = [...keysOn(c)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); return {c, ks}; }).filter(r => r.ks.length);
   }
   $('ansLeft').addEventListener('click', () => { S.ansLeftOpen = !S.ansLeftOpen; renderAnsLeft(); });
   // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
@@ -845,7 +845,10 @@ if (typeof document !== 'undefined') (function () {
   }
   function foundShare(day, raw) {
     const k = day + raw;
-    if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId()).then(r => r.ok ? r.json() : null).catch(() => null)
+    // the setting it was found on (🐣 and ⚡ are per setting)
+    const rec = S.day === day ? dailyRecord() : null, lv = rec && rec.solved ? levelsOf(rec) : [];
+    const c = lv.find((l, i) => (l.raws || (i === 0 ? [rec.raw] : [])).includes(raw)) || lv[0];
+    if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId() + (c ? '&diff=' + c.diff + '&ops=' + c.ops + '&join=' + c.join : '')).then(r => r.ok ? r.json() : null).catch(() => null)
       .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; setTimeout(renderAnsLeft); if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && igCache) prepIg(); } return f; });
     return foundCache[k];
   }
@@ -902,7 +905,8 @@ if (typeof document !== 'undefined') (function () {
       const es = answerEntries(rec), ci = curEntry(rec, es);
       const chipBadges = e => {
         const as = answersOf(e.l, rec), raw = (e.l.raws && e.l.raws[e.k]) || (e.li === 0 && e.k === 0 && rec.raw) || textToRaw(as[e.k] || ''), key = raw && canonKey(raw);
-        return [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, x]) => x).join('');
+        const setB = e.k === 0 ? [['setFirst', '🐣'], ['fast', '⚡']].filter(([b]) => badgeList(bd, b).includes(label(e.l))).map(([, x]) => x).join('') : ''; // per setting: on its first answer
+        return setB + [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, x]) => x).join('');
       };
       $('resSub').innerHTML = es.length > 1
         ? 'Carriage <b>' + S.digits.join(' ') + '</b><div class="ans-strip" id="ansStrip">' + es.map((e, n) => { const b = chipBadges(e);
@@ -939,7 +943,7 @@ if (typeof document !== 'undefined') (function () {
     set('best', times.length ? fmtTime(Math.min(...times)) : '–');
     // badges: how many times each was earned (dailies and archive, on this device); two unique answers in a day count as two
     const b = Object.values(store.get('badges', {}));
-    ['unique', 'first', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeList(d, k).length, 0)));
+    ['unique', 'first', 'setFirst', 'fast', 'every', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeList(d, k).length, 0)));
     // answers found on dailies: each different answer once per day (Play again included), sorted by what it actually uses:
     // Hard = digits in carriage order, Advanced = ^ √ !, Joining = two digits side by side
     let total = 0, days = 0, hard = 0, adv = 0, join = 0, solved = 0, sum = 0;
@@ -971,6 +975,9 @@ if (typeof document !== 'undefined') (function () {
   const BADGE_HOW = {
     unique: '🦄 <b>Unique</b>: nobody else found it that day',
     first: '🥇 <b>First</b>: the first to find an answer others found later',
+    setFirst: '🐣 <b>First solve</b>: the first to solve that day on your setting',
+    fast: '⚡ <b>Fastest</b>: the fastest time that day on your setting',
+    every: '🎛️ <b>Every setting</b>: an answer from each setting in the answer list',
     fancy: '🎩 <b>Fancy</b>: 3+ advanced operators, or 2 stacked',
     all: '💯 <b>Found all</b>: every answer, on every setting'};
   document.querySelectorAll('.stats.badges [data-b]').forEach(el => el.addEventListener('click', () => {
@@ -1008,14 +1015,16 @@ if (typeof document !== 'undefined') (function () {
     const v = d[k]; if (!Array.isArray(v)) return v ? [null] : [];
     return k === 'unique' && Array.isArray(d.first) ? v.filter(x => !d.first.includes(x)) : v;
   }
-  function earnBadges(day, got, key, live) {
+  // 🦄 🥇 🎩: one per answer (its key); 🐣 ⚡: one per setting (setId); 💯 🎛️: one per day
+  function earnBadges(day, got, key, live, setId) {
     const all = store.get('badges', {}), d = all[day] || {};
     let changed = false;
-    // live numbers say it's no longer unique: take the 🦄 back
+    // live numbers say it's no longer unique, or someone's been faster: take the 🦄 or ⚡ back
     if (live && !got.unique && Array.isArray(d.unique) && d.unique.includes(key)) { d.unique = d.unique.filter(x => x !== key); changed = true; }
+    if (live && !got.fast && Array.isArray(d.fast) && d.fast.includes(setId)) { d.fast = d.fast.filter(x => x !== setId); changed = true; }
     for (const k of Object.keys(got)) {
       if (!got[k]) continue;
-      const id = k === 'all' ? 'all' : key;
+      const id = k === 'all' || k === 'every' ? k : k === 'setFirst' || k === 'fast' ? setId : key;
       if (d[k] === 1) { d[k] = [id]; changed = true; continue; }
       const list = Array.isArray(d[k]) ? d[k] : [];
       if (!list.includes(id)) { d[k] = list.concat(id); changed = true; }
@@ -1103,11 +1112,17 @@ if (typeof document !== 'undefined') (function () {
     // fancy: the answer on show uses 3 or more advanced moves (^, √, !; 3!! counts as two),
     // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
     const fancy = !!sr && isFancy(sr);
-    if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1}, (sr && canonKey(sr)) || sr || '?', !!fd);
+    // first to solve, and fastest, on the setting it was found on (once 2+ have solved on it); an answer from every setting
+    const setFirst = !!(fd && fd.setFirst), fast = !!(fd && fd.setFastest);
+    const rows = lv ? settingRows() : [], mine = lv && foundKeys(), every = !!mine && rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)));
+    // rarest first
+    const badges = rec.solved ? [...(allFound && nth > 1 ? ['💯 Found them all'] : []), ...(every ? ['🎛️ Every setting'] : []), ...(unique ? ['🦄 Unique answer'] : []),
+      ...(setFirst ? ['🐣 First on this setting'] : []), ...(fast ? ['⚡ Fastest on this setting'] : []), ...(!unique && fd && fd.first ? ['🥇 First to this answer'] : []),
+      ...(fancy ? ['🎩 Fancy answer'] : []), ...(!allFound && nth > 1 ? ['🔍 Found ' + nth + ' answers'] : [])] : [];
+    if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1, setFirst, fast, every}, (sr && canonKey(sr)) || sr || '?', !!fd, label(pick));
     lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
       streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
-      badges: [...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
-        ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []), ...(fancy ? ['🎩 Fancy answer'] : [])].slice(0, 2)} : null;
+      badges: badges.slice(0, 2)} : null; // the image: the 2 rarest
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
@@ -1117,9 +1132,7 @@ if (typeof document !== 'undefined') (function () {
         top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
-      ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : []),
-      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []),
-      ...(fancy ? ['🎩 Fancy answer'] : []),
+      ...badges,
       ...(withLink ? ['make10game.com'] : []),
     ].join('\n');
   }

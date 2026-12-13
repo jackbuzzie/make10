@@ -152,7 +152,7 @@ async function extra(req, env) {
 }
 
 // share of the day's solvers who found an answer, as a first solve or with Play again
-//   GET /found?day=YYYY-MM-DD&answer=RAW&device=ID  -> {solvers, found, first, top}
+//   GET /found?day=YYYY-MM-DD&answer=RAW&device=ID[&diff&ops&join]  -> {solvers, found, first, top, keys, setFirst, setFastest, setSolvers}
 //   top: how many found the day's most common answer (Unique answer waits until it's 2 or more); keys: every answer found today
 async function found(req, env, url) {
   const day = url.searchParams.get('day') || '', answer = url.searchParams.get('answer') || '';
@@ -170,11 +170,25 @@ async function found(req, env, url) {
       .bind(day, canon, day, canon).first('device');
     first = f === device;
   }
+  // the setting it was found on: first to solve on it (🐣) and fastest on it (⚡), once 2+ devices have solved on it
+  const diff = url.searchParams.get('diff'), ops = url.searchParams.get('ops'), join = url.searchParams.get('join');
+  let setFirst = false, setFastest = false, setSolvers = 0;
+  if (DEVICE_RE.test(device) && ['easy', 'hard'].includes(diff) && ['simple', 'advanced'].includes(ops) && ['off', 'on'].includes(join)) {
+    const rows = (await env.DB.prepare('SELECT device, MIN(created) AS c, MIN(time_ms) AS t FROM (SELECT device, created, time_ms FROM results WHERE day = ? AND solved = 1 AND diff = ? AND ops = ? AND join_ = ? UNION ALL SELECT device, created, time_ms FROM extra WHERE day = ? AND diff = ? AND ops = ? AND join_ = ?) GROUP BY device')
+      .bind(day, diff, ops, join, day, diff, ops, join).all()).results;
+    setSolvers = rows.length;
+    const me = rows.find(r => r.device === device);
+    if (me && rows.length >= 2) {
+      setFirst = rows.every(r => r.c >= me.c);
+      const ts = rows.filter(r => r.t != null).map(r => r.t);
+      setFastest = me.t != null && me.t <= Math.min(...ts);
+    }
+  }
   const top = await env.DB.prepare('SELECT MAX(c) AS m FROM (SELECT COUNT(*) AS c FROM (SELECT device, canon FROM results WHERE day = ? AND solved = 1 UNION SELECT device, canon FROM extra WHERE day = ?) GROUP BY canon)')
     .bind(day, day).first('m');
   // keys: every different answer found today, so the page can say how many nobody has found yet
   const keys = (await env.DB.prepare('SELECT canon FROM results WHERE day = ? AND solved = 1 UNION SELECT canon FROM extra WHERE day = ?').bind(day, day).all()).results.map(r => r.canon);
-  return json(req, {solvers: t.times.length, found: n, first, top, keys});
+  return json(req, {solvers: t.times.length, found: n, first, top, keys, setFirst, setFastest, setSolvers});
 }
 
 // Unlimited: one row per carriage played, logged when it ends. outcome: solved | revealed (Show answer) |
