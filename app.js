@@ -842,6 +842,8 @@ if (typeof document !== 'undefined') (function () {
     const uniq = !!(f && f.found === 1 && f.solvers >= MIN_PLAYERS && f.top != null && f.top >= 2);
     $('cRareNum').textContent = !f || f.found == null ? '–' : uniq ? '🦄' : f.found.toLocaleString();
     $('cRareLbl').textContent = uniq ? 'Unique answer' : f && f.found === 1 ? 'Only you so far' : 'Found this answer';
+    // fastest on the setting the answer on show was found on: ⚡ in place of Faster than %
+    if (f && f.setFastest) { $('cFastNum').textContent = '⚡'; $('cFastLbl').textContent = 'Fastest'; }
   }
   function foundShare(day, raw) {
     const k = day + raw;
