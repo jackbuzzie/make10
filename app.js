@@ -830,11 +830,11 @@ if (typeof document !== 'undefined') (function () {
   }
   // the settings that have answers of their own, strictest first: each answer counts once, on the strictest
   // setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced). 🎛️ = one from each
-  function settingRows() {
+  function settingRows(digits = S.digits) {
     const sets = [], placed = new Set();
     for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
     sets.sort((a, b) => rank(b) - rank(a));
-    return sets.map(c => { const ks = [...keysOn(c)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); return {c, ks}; }).filter(r => r.ks.length);
+    return sets.map(c => { const ks = [...keysOn(c, digits)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); return {c, ks}; }).filter(r => r.ks.length);
   }
   $('ansLeft').addEventListener('click', () => { S.ansLeftOpen = !S.ansLeftOpen; renderAnsLeft(); });
   // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
@@ -1037,12 +1037,12 @@ if (typeof document !== 'undefined') (function () {
   // recheck a day's 🦄 and 🥇 with the server and put 🎩 on the current answer keys. Answer keys changed when
   // flipped subtractions started counting as the same answer (so a merged answer may have lost its 🦄); every day is
   // rechecked once, then any day with a badge key that matches none of your answers (e.g. sent by a synced device)
-  function dayAnswers(recs, day) { // answer key -> raw, from the day's daily and archive records
+  function dayAnswers(recs, day) { // answer key -> {raw, c: the setting it was found on, digits}, from the day's daily and archive records
     const out = new Map();
     recs.forEach(r => { if (!r || !r.solved) return; const digits = r.digits ? [...r.digits].map(Number) : dailyDigits(day);
       levelsOf(r).forEach((l, i) => answersOf(l, r).forEach((a, k) => {
         const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && r.raw) || textToRaw(a, digits), key = raw && canonKey(raw, digits);
-        if (key && !out.has(key)) out.set(key, raw);
+        if (key && !out.has(key)) out.set(key, {raw, c: cfg(l), digits});
       })); });
     return out;
   }
@@ -1051,17 +1051,27 @@ if (typeof document !== 'undefined') (function () {
     return Object.keys(data.badges || {}).filter(day => { const keys = dayAnswers(recsOf(data, day), day), d = data.badges[day];
       return ['unique', 'first', 'fancy'].some(k => Array.isArray(d[k]) && d[k].some(x => !keys.has(x))); });
   }
+  // every badge a day's answers have earned, worked out again (with the server for 🦄 🥇 🐣 ⚡). Also awards
+  // badges from before they existed, so it runs once for every day you've played
   function recheckBadges(data, days) { // resolves to the badges, rechecked where the server answered
     const badges = JSON.parse(JSON.stringify(data.badges || {}));
     return Promise.all(days.map(day => {
-      const d = badges[day], ans = dayAnswers(recsOf(data, day), day); if (!d || !ans.size) return true;
-      return Promise.all([...ans].map(([key, raw]) => fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId())
-        .then(r => r.ok ? r.json() : null).catch(() => null).then(f => ({key, raw, f})))).then(res => {
+      const ans = dayAnswers(recsOf(data, day), day); if (!ans.size) return true;
+      return Promise.all([...ans].map(([key, {raw, c}]) => fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId() + '&diff=' + c.diff + '&ops=' + c.ops + '&join=' + c.join)
+        .then(r => r.ok ? r.json() : null).catch(() => null).then(f => ({key, raw, c, f})))).then(res => {
         if (res.some(x => !x.f)) return false; // offline: next time
+        const d = badges[day] = badges[day] || {}, uniq = [...new Set(res.map(x => label(x.c)))];
         d.unique = res.filter(({f}) => f.found === 1 && f.solvers >= MIN_PLAYERS && (f.top == null || f.top >= 2)).map(x => x.key);
         d.first = res.filter(({f}) => f.first).map(x => x.key);
-        const had = badgeList(d, 'fancy').length, fancy = [...ans].filter(([, raw]) => isFancy(raw)).map(([k]) => k);
-        d.fancy = fancy.sort((a, b) => (d.fancy || []).includes(b) - (d.fancy || []).includes(a)).slice(0, had);
+        d.fancy = res.filter(x => isFancy(x.raw)).map(x => x.key);
+        d.setFirst = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFirst));
+        d.fast = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFastest));
+        // 💯 and 🎛️ from the answer list for that day's carriage
+        const digits = res[0] && ans.get(res[0].key).digits, mine = new Set(ans.keys()), rows = settingRows(digits), all = allAnswerKeys(digits);
+        if (all.size > 1 && [...all].every(k => mine.has(k))) d.all = ['all'];
+        if (rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)))) d.every = ['every'];
+        Object.keys(d).forEach(k => { if (Array.isArray(d[k]) && !d[k].length) delete d[k]; });
+        if (!Object.keys(d).length) delete badges[day];
         return true;
       });
     })).then(oks => ({badges, ok: oks.every(Boolean)}));
@@ -1071,16 +1081,16 @@ if (typeof document !== 'undefined') (function () {
   // every answer the game knows for today's carriage, on any setting (the list Show answer goes through), as answer keys
   const allKeysCache = {};
   // answer keys on one setting (cached per carriage and setting)
-  function keysOn(c) {
-    const k = S.digits.join('') + label(c);
-    if (!allKeysCache[k]) allKeysCache[k] = new Set(allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999)
-      .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
+  function keysOn(c, digits = S.digits) {
+    const k = digits.join('') + label(c);
+    if (!allKeysCache[k]) allKeysCache[k] = new Set(allAnswers(digits, modeOf(c), c.diff === 'hard', 999)
+      .map(a => { const r = textToRaw(prettyExpr(a), digits); return r && canonKey(r, digits); }).filter(Boolean));
     return allKeysCache[k];
   }
-  function allAnswerKeys() {
-    const d = S.digits.join('');
-    if (!allKeysCache[d]) allKeysCache[d] = new Set(allAnswers(S.digits, {adv: true, join: true}, false, 999)
-      .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
+  function allAnswerKeys(digits = S.digits) {
+    const d = digits.join('');
+    if (!allKeysCache[d]) allKeysCache[d] = new Set(allAnswers(digits, {adv: true, join: true}, false, 999)
+      .map(a => { const r = textToRaw(prettyExpr(a), digits); return r && canonKey(r, digits); }).filter(Boolean));
     return allKeysCache[d];
   }
   function shareText(withLink = true) {
@@ -1613,9 +1623,10 @@ if (typeof document !== 'undefined') (function () {
   });
   // badges: recheck once (answer keys changed), and any stale day; then catch up with your other devices
   (function () {
-    const data = localData(), days = store.get('badgesV', 1) < 2 ? Object.keys(data.badges || {}) : staleBadgeDays(data);
+    const data = localData(), played = [...new Set([...Object.keys(data.daily3 || {}), ...Object.keys(data.archive || {})])];
+    const days = store.get('badgesV', 1) < 3 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days
     (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
-      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 2);
+      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 3);
         if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
       if (syncCode()) syncNow();
     });
