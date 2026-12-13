@@ -1178,6 +1178,8 @@ if (typeof document !== 'undefined') (function () {
     items.forEach(t => { const iw = c.measureText(t).width + pad; if (rows[rows.length - 1].length && w + gap + iw > max) { rows.push([]); w = 0; } w += (rows[rows.length - 1].length ? gap : 0) + iw; rows[rows.length - 1].push(t); });
     return rows.filter(r => r.length);
   }
+  // images: badges as emojis only ('🔍 3' keeps its count)
+  const igBadges = d => d.badges.map(b => b.startsWith('🔍') ? '🔍 ' + (b.match(/\d+/) || [''])[0] : b.split(' ')[0]);
   function drawStory(d) {
     const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; const c = cv.getContext('2d');
     c.fillStyle = '#f7f8fa'; c.fillRect(0, 0, 1080, 1920); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
@@ -1191,7 +1193,7 @@ if (typeof document !== 'undefined') (function () {
     });
     c.font = '800 220px ' + IGF; c.fillText(fmtTime(d.ms), 540, 1140);
     c.fillStyle = '#6b7280'; c.font = '700 40px ' + IGF; c.fillText(igSettings(d), 540, 1220);
-    const pills = [...d.badges, ...(d.streak >= 2 ? ['🔥 ' + d.streak] : [])];
+    const pills = [...igBadges(d), ...(d.streak >= 2 ? ['🔥 ' + d.streak] : [])];
     c.font = '700 36px ' + IGF;
     // every badge, in rows that fit
     const rows = wrapRows(c, pills, 980, 18, 64);
@@ -1257,7 +1259,7 @@ if (typeof document !== 'undefined') (function () {
     const W = 760, cols = [[fmtTime(d.ms), 'TIME'], [d.diff === 'hard' ? 'Hard' : 'Easy', 'MODE'], ...(d.streak >= 2 ? [['🔥 ' + d.streak, 'STREAK']] : [])];
     const extra = [d.ops === 'advanced' ? 'Advanced' : '', d.join === 'on' ? 'Join' : ''].filter(Boolean).join(' | ');
     const m = document.createElement('canvas').getContext('2d'); m.font = '700 30px ' + IGF;
-    const lines = wrapRows(m, d.badges, W - 60, m.measureText(' | ').width).map(r => r.join(' | ')); // every badge, wrapped
+    const lines = wrapRows(m, igBadges(d), W - 60, m.measureText('  ').width).map(r => r.join('  ')); // every badge, wrapped
     const H = 560 + lines.length * 48 + (lines.length ? 2 : 0) + (extra ? 40 : 0);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); pen(c);
     c.font = '700 26px ' + IGF; c.fillText('DAILY CARRIAGE #' + d.no, W / 2, 70);
