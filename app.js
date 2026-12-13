@@ -1013,6 +1013,7 @@ if (typeof document !== 'undefined') (function () {
   // a day's badges of one kind; an answer someone else found later is 🥇 (if you were first), no longer 🦄
   function badgeList(d, k) {
     const v = d[k]; if (!Array.isArray(v)) return v ? [null] : [];
+    if (k === 'every' && badgeList(d, 'all').length) return []; // 💯 includes 🎛️
     return k === 'unique' && Array.isArray(d.first) ? v.filter(x => !d.first.includes(x)) : v;
   }
   // 🦄 🥇 🎩: one per answer (its key); 🐣 ⚡: one per setting (setId); 💯 🎛️: one per day
@@ -1116,7 +1117,7 @@ if (typeof document !== 'undefined') (function () {
     const setFirst = !!(fd && fd.setFirst), fast = !!(fd && fd.setFastest);
     const rows = lv ? settingRows() : [], mine = lv && foundKeys(), every = !!mine && rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)));
     const badges = rec.solved ? [...(fancy ? ['🎩 Fancy answer'] : []), ...(setFirst ? ['🐣 First on this setting'] : []), ...(fast ? ['⚡ Fastest on this setting'] : []),
-      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []), ...(every ? ['🎛️ Every setting'] : []),
+      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []), ...(every && !(allFound && nth > 1) ? ['🎛️ Every setting'] : []),
       ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : [])] : [];
     if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1, setFirst, fast, every}, (sr && canonKey(sr)) || sr || '?', !!fd, label(pick));
     lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
