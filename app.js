@@ -1115,14 +1115,13 @@ if (typeof document !== 'undefined') (function () {
     // first to solve, and fastest, on the setting it was found on (once 2+ have solved on it); an answer from every setting
     const setFirst = !!(fd && fd.setFirst), fast = !!(fd && fd.setFastest);
     const rows = lv ? settingRows() : [], mine = lv && foundKeys(), every = !!mine && rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)));
-    // rarest first
-    const badges = rec.solved ? [...(allFound && nth > 1 ? ['💯 Found them all'] : []), ...(every ? ['🎛️ Every setting'] : []), ...(unique ? ['🦄 Unique answer'] : []),
-      ...(setFirst ? ['🐣 First on this setting'] : []), ...(fast ? ['⚡ Fastest on this setting'] : []), ...(!unique && fd && fd.first ? ['🥇 First to this answer'] : []),
-      ...(fancy ? ['🎩 Fancy answer'] : []), ...(!allFound && nth > 1 ? ['🔍 Found ' + nth + ' answers'] : [])] : [];
+    const badges = rec.solved ? [...(fancy ? ['🎩 Fancy answer'] : []), ...(setFirst ? ['🐣 First on this setting'] : []), ...(fast ? ['⚡ Fastest on this setting'] : []),
+      ...(unique ? ['🦄 Unique answer'] : fd && fd.first ? ['🥇 First to this answer'] : []), ...(every ? ['🎛️ Every setting'] : []),
+      ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : [])] : [];
     if (rec.solved) earnBadges(S.day, {unique, first: !unique && !!(fd && fd.first), fancy, all: allFound && nth > 1, setFirst, fast, every}, (sr && canonKey(sr)) || sr || '?', !!fd, label(pick));
     lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
       streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
-      badges: badges.slice(0, 2)} : null; // the image: the 2 rarest
+      badges: badges.slice(0, 2)} : null; // the image: the first 2
     return [
       (rec.solved ? (pick.hint ? '💡' : '✅') : '❌') + keycaps,
       '🔟 make10 #' + dayNumber(S.day),
