@@ -702,12 +702,12 @@ if (typeof document !== 'undefined') (function () {
     return raws[i] || textToRaw(answersOf(pick, rec)[i]); // answers saved before raws were kept
   }
   // '9 − 5 + 3 × 2' back to tile positions, e.g. '2-3+0*1' (a repeated digit takes the next unused tile)
-  function textToRaw(text) {
+  function textToRaw(text, digits = S.digits) {
     if (!text) return null;
     const op = {}; Object.keys(SYM).forEach(k => { op[SYM[k]] = k; });
     const used = new Set(); let out = '';
     for (const c of text.replace(/\s/g, '')) {
-      if (/\d/.test(c)) { const i = S.digits.findIndex((d, k) => String(d) === c && !used.has(k)); if (i < 0) return null; used.add(i); out += i; }
+      if (/\d/.test(c)) { const i = digits.findIndex((d, k) => String(d) === c && !used.has(k)); if (i < 0) return null; used.add(i); out += i; }
       else if (op[c]) out += op[c]; else return null;
     }
     return out;
@@ -799,7 +799,7 @@ if (typeof document !== 'undefined') (function () {
     function canonical(tokens) {
       try { return key(parse(tokens)); } catch { return null; }
     }
-    return raw => raw ? canonical(tokensFrom(raw, S.digits) || []) : null;
+    return (raw, digits = S.digits) => raw ? canonical(tokensFrom(raw, digits) || []) : null;
   })();
   // flipping through saved answers: say so when the one on show is another one reordered (same stats)
   function reorderedNote(rec) {
@@ -1021,6 +1021,38 @@ if (typeof document !== 'undefined') (function () {
       if (!list.includes(id)) { d[k] = list.concat(id); changed = true; }
     }
     if (changed) { all[day] = d; store.set('badges', all); }
+  }
+  // recheck a day's 🦄 and 🥇 with the server and put 🎩 on the current answer keys. Answer keys changed when
+  // flipped subtractions started counting as the same answer (so a merged answer may have lost its 🦄); every day is
+  // rechecked once, then any day with a badge key that matches none of your answers (e.g. sent by a synced device)
+  function dayAnswers(recs, day) { // answer key -> raw, from the day's daily and archive records
+    const out = new Map();
+    recs.forEach(r => { if (!r || !r.solved) return; const digits = r.digits ? [...r.digits].map(Number) : dailyDigits(day);
+      levelsOf(r).forEach((l, i) => answersOf(l, r).forEach((a, k) => {
+        const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && r.raw) || textToRaw(a, digits), key = raw && canonKey(raw, digits);
+        if (key && !out.has(key)) out.set(key, raw);
+      })); });
+    return out;
+  }
+  const recsOf = (data, day) => [(data.daily3 || {})[day], (data.archive || {})[day]];
+  function staleBadgeDays(data) {
+    return Object.keys(data.badges || {}).filter(day => { const keys = dayAnswers(recsOf(data, day), day), d = data.badges[day];
+      return ['unique', 'first', 'fancy'].some(k => Array.isArray(d[k]) && d[k].some(x => !keys.has(x))); });
+  }
+  function recheckBadges(data, days) { // resolves to the badges, rechecked where the server answered
+    const badges = JSON.parse(JSON.stringify(data.badges || {}));
+    return Promise.all(days.map(day => {
+      const d = badges[day], ans = dayAnswers(recsOf(data, day), day); if (!d || !ans.size) return true;
+      return Promise.all([...ans].map(([key, raw]) => fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId())
+        .then(r => r.ok ? r.json() : null).catch(() => null).then(f => ({key, raw, f})))).then(res => {
+        if (res.some(x => !x.f)) return false; // offline: next time
+        d.unique = res.filter(({f}) => f.found === 1 && f.solvers >= MIN_PLAYERS && (f.top == null || f.top >= 2)).map(x => x.key);
+        d.first = res.filter(({f}) => f.first).map(x => x.key);
+        const had = badgeList(d, 'fancy').length, fancy = [...ans].filter(([, raw]) => isFancy(raw)).map(([k]) => k);
+        d.fancy = fancy.sort((a, b) => (d.fancy || []).includes(b) - (d.fancy || []).includes(a)).slice(0, had);
+        return true;
+      });
+    })).then(oks => ({badges, ok: oks.every(Boolean)}));
   }
   // '1m 20s' rather than '1:20' so phones don't read it as a time of day
   function shareTime(ms) { const t = Math.floor(ms / 1000), m = Math.floor(t / 60), x = t % 60; return m ? m + 'm ' + x + 's' : x + 's'; }
@@ -1493,10 +1525,13 @@ if (typeof document !== 'undefined') (function () {
     return out;
   }
   const localData = () => Object.fromEntries(SYNC_KEYS.map(k => [k, store.get(k, k === 'bestStreak' ? 0 : {})]));
-  function syncNow() { // pull, merge, save here, push back
+  function syncNow() { // pull, merge, recheck stale badges, save here, push back
     const code = syncCode(); if (!code) return Promise.resolve();
-    return syncCall({action: 'pull', code}).then(g => {
-      const merged = mergeAll(localData(), g.data || {});
+    let g;
+    return syncCall({action: 'pull', code}).then(x => {
+      g = x; const merged = mergeAll(localData(), g.data || {});
+      return recheckBadges(merged, staleBadgeDays(merged)).then(b => { merged.badges = b.badges; return merged; });
+    }).then(merged => {
       const before = JSON.stringify(localData());
       SYNC_KEYS.forEach(k => store.set(k, merged[k]));
       if (JSON.stringify(merged) !== before) { renderStats(); renderOptions(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } }
@@ -1547,7 +1582,15 @@ if (typeof document !== 'undefined') (function () {
   $('syncUnlink').addEventListener('click', () => {
     syncCall({action: 'unlink'}).then(() => { store.set('sync', null); syncDevices = 0; closeSync(); toast('Unlinked'); }).catch(e => { $('syncErr').textContent = e.error || "Can't reach the server"; });
   });
-  if (syncCode()) syncNow(); // catch up with your other devices when the page opens
+  // badges: recheck once (answer keys changed), and any stale day; then catch up with your other devices
+  (function () {
+    const data = localData(), days = store.get('badgesV', 1) < 2 ? Object.keys(data.badges || {}) : staleBadgeDays(data);
+    (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
+      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 2);
+        if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
+      if (syncCode()) syncNow();
+    });
+  })();
   // and again whenever you come back to the tab or app (a result from your other device shows without a reload)
   let lastSync = 0;
   document.addEventListener('visibilitychange', () => {
