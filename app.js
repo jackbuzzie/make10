@@ -522,9 +522,33 @@ if (typeof document !== 'undefined') (function () {
   // the result one keeps its original keys so earlier ×s still count
   const a2Key = (el, k) => el.dataset.k === 'res' ? 'a2hs' + k : el.dataset.k === 'start' ? 'a2hsStart' + k : 'a2hsPlay' + k;
   const a2hideAll = () => A2HS.forEach(el => el.classList.add('hidden-el'));
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; a2Icon(); });
   addEventListener('appinstalled', () => { installEvt = null; a2hideAll(); });
+  // the icon of the first button they'll tap in their browser: Install (Chrome, Edge on Android), Safari's Share
+  // (or its ⋯ menu from iOS 26), Chrome's Share on iPhone, the ⋯ / ⋮ menu elsewhere, a compass to open a browser from an app
+  const A2_SVG = {
+    install: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M12 7.5v7M9 11.5l3 3 3-3"/>',
+    share: '<path d="M12 3v11M8 7l4-4 4 4M8 10H6v10h12V10h-2"/>',
+    more: '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
+    menu: '<circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/>',
+    browser: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'
+  };
+  function a2IconName() {
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (/FBAN|FBAV|Instagram|Snapchat|LinkedInApp|musical_ly|Bytedance|Line\//.test(ua)) return 'browser';
+    if (installEvt) return 'install';
+    if (!ios) return 'menu';
+    if (/CriOS/.test(ua)) return 'share';
+    if (/FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua)) return 'more';
+    const m = ua.match(/Version\/(\d+)/);
+    return m && +m[1] >= 26 ? 'more' : 'share';
+  }
+  function a2Icon() {
+    const svg = '<svg class="a2hs-ico" viewBox="0 0 24 24" aria-hidden="true">' + A2_SVG[a2IconName()] + '</svg>';
+    A2HS.forEach(el => { const b = el.querySelector('.a2hs-btn'), old = b.querySelector('.a2hs-ico'); if (old) old.remove(); b.insertAdjacentHTML('afterbegin', svg); });
+  }
   function renderA2hs() {
+    a2Icon();
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
     A2HS.forEach(el => {

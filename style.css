@@ -276,6 +276,7 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .a2hs button{border:none;background:none;font:inherit;color:inherit;cursor:pointer;padding:4px 2px;}
 .a2hs-btn{font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--faint);}
 .a2hs-x{margin-left:6px;opacity:.6;}
+.a2hs-ico{width:1.15em;height:1.15em;vertical-align:-.22em;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 .a2hs-how{margin-top:4px;line-height:1.5;}
 #unlimitedBtns.hidden-el + #dailyBtns.hidden-el + .a2hs{display:none;}
 #a2hsPlay{margin-top:0;}
