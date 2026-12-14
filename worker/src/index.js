@@ -61,10 +61,21 @@ function histogram(times, mine) {
   return {step, counts, mine: mine != null ? Math.min(BINS - 1, Math.floor(mine / step)) : null};
 }
 
+// a player's devices: every device linked to this one's Sync code (one player, many devices), or just this one
+async function myDevices(db, device) {
+  const code = DEVICE_RE.test(device) ? await db.prepare('SELECT code FROM sync_devices WHERE device = ?').bind(device).first('code') : null;
+  if (!code) return [device];
+  const ds = (await db.prepare('SELECT device FROM sync_devices WHERE code = ?').bind(code).all()).results.map(r => r.device);
+  return ds.includes(device) ? ds : [...ds, device];
+}
+const qs = a => a.map(() => '?').join(',');
+
 async function stats(db, day, device) {
+  const mine = await myDevices(db, device);
   let [t, me] = await Promise.all([
     dayTotals(db, day),
-    db.prepare('SELECT solved, time_ms, canon FROM results WHERE day = ? AND device = ?').bind(day, device).first(),
+    // your first solve, on whichever of your devices it was made
+    db.prepare('SELECT solved, time_ms, canon FROM results WHERE day = ? AND device IN (' + qs(mine) + ') ORDER BY solved DESC, created LIMIT 1').bind(day, ...mine).first(),
   ]);
   // a fresh result can miss the briefly cached day totals: count it in so your own bar isn't empty
   if (me && me.solved && !t.times.includes(me.time_ms)) t = {...t, players: t.players + 1, times: [...t.times, me.time_ms].sort((a, b) => a - b)};
@@ -146,8 +157,9 @@ async function extra(req, env) {
   const t = b.time == null ? NaN : Math.round(Number(b.time)), time = t >= 0 && t < 864e5 ? t : null; // total clock time it was found
   await env.DB.prepare('INSERT OR IGNORE INTO extra (day, device, canon, answer, diff, ops, join_, ip, created, time_ms) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(day, device, canon, b.answer, diff, ops, join, ip, Date.now(), time).run();
-  const others = await env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?) WHERE device != ?')
-    .bind(day, canon, day, canon, device).first('n');
+  const mine = await myDevices(env.DB, device);
+  const others = await env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?) WHERE device NOT IN (' + qs(mine) + ')')
+    .bind(day, canon, day, canon, ...mine).first('n');
   return json(req, {others});
 }
 
@@ -160,15 +172,17 @@ async function found(req, env, url) {
   const tokens = tokensFrom(answer, dailyDigits(day));
   const canon = tokens && canonical(tokens);
   if (!canon) return json(req, {error: 'bad answer'}, 400);
-  const [t, n] = await Promise.all([dayTotals(env.DB, day),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?)').bind(day, canon, day, canon).first('n')]);
+  // your devices (linked with Sync) count as one player throughout
+  const device = url.searchParams.get('device') || '', mine = await myDevices(env.DB, device), isMine = d => mine.includes(d);
+  const [t, finders] = await Promise.all([dayTotals(env.DB, day),
+    env.DB.prepare('SELECT device FROM results WHERE day = ? AND canon = ? UNION SELECT device FROM extra WHERE day = ? AND canon = ?').bind(day, canon, day, canon).all()]);
+  const fd = finders.results.map(r => r.device), mineN = fd.filter(isMine).length, n = fd.length - Math.max(0, mineN - 1);
   // found it first: the earliest of the devices that found it (first solve or Play again)
-  const device = url.searchParams.get('device') || '';
   let first = false;
   if (DEVICE_RE.test(device) && n > 1) {
     const f = await env.DB.prepare('SELECT device FROM (SELECT device, created FROM results WHERE day = ? AND canon = ? UNION ALL SELECT device, created FROM extra WHERE day = ? AND canon = ?) ORDER BY created LIMIT 1')
       .bind(day, canon, day, canon).first('device');
-    first = f === device;
+    first = isMine(f);
   }
   // the setting it was found on: first to solve on it (🐣) and fastest on it (⚡), once 2+ devices have solved on it
   const diff = url.searchParams.get('diff'), ops = url.searchParams.get('ops'), join = url.searchParams.get('join');
@@ -176,12 +190,12 @@ async function found(req, env, url) {
   if (DEVICE_RE.test(device) && ['easy', 'hard'].includes(diff) && ['simple', 'advanced'].includes(ops) && ['off', 'on'].includes(join)) {
     const rows = (await env.DB.prepare('SELECT device, MIN(created) AS c, MIN(time_ms) AS t FROM (SELECT device, created, time_ms FROM results WHERE day = ? AND solved = 1 AND diff = ? AND ops = ? AND join_ = ? UNION ALL SELECT device, created, time_ms FROM extra WHERE day = ? AND diff = ? AND ops = ? AND join_ = ?) GROUP BY device')
       .bind(day, diff, ops, join, day, diff, ops, join).all()).results;
-    setSolvers = rows.length;
-    const me = rows.find(r => r.device === device);
-    if (me && rows.length >= 2) {
-      setFirst = rows.every(r => r.c >= me.c);
-      const ts = rows.filter(r => r.t != null).map(r => r.t);
-      setFastest = me.t != null && me.t <= Math.min(...ts);
+    const my = rows.filter(r => isMine(r.device)), others = rows.filter(r => !isMine(r.device));
+    setSolvers = others.length + (my.length ? 1 : 0);
+    if (my.length && others.length) {
+      const c = Math.min(...my.map(r => r.c)), ts = my.filter(r => r.t != null).map(r => r.t), tm = ts.length ? Math.min(...ts) : null;
+      setFirst = others.every(r => r.c >= c);
+      setFastest = tm != null && others.every(r => r.t == null || r.t >= tm);
     }
   }
   const top = await env.DB.prepare('SELECT MAX(c) AS m FROM (SELECT COUNT(*) AS c FROM (SELECT device, canon FROM results WHERE day = ? AND solved = 1 UNION SELECT device, canon FROM extra WHERE day = ?) GROUP BY canon)')

@@ -917,6 +917,7 @@ if (typeof document !== 'undefined') (function () {
     // never played Unlimited: its button is tinted 'Try Unlimited'
     const tryU = !store.get('uEver', false) && !store.get('bestStreak', 0); // a best Unlimited streak means you've played it before
     $('toUnlimitedBtn').textContent = tryU ? 'Try Unlimited' : 'Unlimited'; $('toUnlimitedBtn').classList.toggle('try', tryU);
+    $('dailyStart').classList.add('hidden-el'); // e.g. a result arriving from Sync while Start is on show
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     renderA2hs();
     $('settings').classList.add('hidden-el'); // settings aren't needed on the result card; the levels show them
@@ -1601,8 +1602,10 @@ if (typeof document !== 'undefined') (function () {
     const code = syncCode(); if (!code) return Promise.resolve();
     let g;
     return syncCall({action: 'pull', code}).then(x => {
-      g = x; const merged = mergeAll(localData(), g.data || {});
-      return recheckBadges(merged, staleBadgeDays(merged)).then(b => { merged.badges = b.badges; return merged; });
+      g = x; const local = localData(), merged = mergeAll(local, g.data || {});
+      // badges merge by union, so recheck any day another device added badges to (it may hold ones since taken back)
+      const lb = local.badges || {}, added = Object.keys(merged.badges || {}).filter(d => JSON.stringify(merged.badges[d]) !== JSON.stringify(lb[d]));
+      return recheckBadges(merged, [...new Set([...staleBadgeDays(merged), ...added])]).then(b => { merged.badges = b.badges; return merged; });
     }).then(merged => {
       const before = JSON.stringify(localData());
       SYNC_KEYS.forEach(k => store.set(k, merged[k]));
@@ -1657,9 +1660,9 @@ if (typeof document !== 'undefined') (function () {
   // badges: recheck once (answer keys changed), and any stale day; then catch up with your other devices
   (function () {
     const data = localData(), played = [...new Set([...Object.keys(data.daily3 || {}), ...Object.keys(data.archive || {})])];
-    const days = store.get('badgesV', 1) < 4 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇
+    const days = store.get('badgesV', 1) < 5 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player
     (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
-      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 4);
+      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 5);
         if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
       if (syncCode()) syncNow();
     });
