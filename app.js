@@ -840,10 +840,14 @@ if (typeof document !== 'undefined') (function () {
   // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
   function setFound(f) {
     const uniq = !!(f && f.found === 1 && f.solvers >= MIN_PLAYERS && f.top != null && f.top >= 2);
-    $('cRareNum').textContent = !f || f.found == null ? '–' : uniq ? '🦄' : f.found.toLocaleString();
-    $('cRareLbl').textContent = uniq ? 'Unique answer' : f && f.found === 1 ? 'Only you so far' : 'Found this answer';
-    // fastest on the setting the answer on show was found on: ⚡ in place of Faster than %
-    if (f && f.setFastest) { $('cFastNum').textContent = '⚡'; $('cFastLbl').textContent = 'Fastest'; }
+    // 🥇 unless 🐣 replaces it (the answer that made you first on its setting), as in the share text
+    const rec = dailyRecord(), lv = rec && rec.solved ? levelsOf(rec) : [], sr = rec && rec.solved ? shownRaw(rec) : null;
+    const lvOf = lv.find((l, i) => (l.raws || (i === 0 ? [rec.raw] : [])).includes(sr)), opener = lvOf && ((lvOf.raws && lvOf.raws[0]) || rec.raw);
+    const medal = !uniq && !!(f && f.first) && !(f.setFirst && sr === opener);
+    $('cRareNum').textContent = !f || f.found == null ? '–' : uniq ? '🦄' : medal ? '🥇' : f.found.toLocaleString();
+    $('cRareLbl').textContent = uniq ? 'Unique answer' : medal ? 'First to answer' : f && f.found === 1 ? 'Only you so far' : 'Found this answer';
+    // on the setting the answer on show was found on: ⚡ fastest, else 🐣 first, in place of Faster than %
+    if (f && (f.setFastest || f.setFirst)) { $('cFastNum').textContent = f.setFastest ? '⚡' : '🐣'; $('cFastLbl').textContent = f.setFastest ? 'Fastest' : 'First solve'; }
   }
   function foundShare(day, raw) {
     const k = day + raw;
