@@ -269,7 +269,9 @@ async function sync(req, env) {
     const g = await db.prepare('SELECT data FROM sync_groups WHERE code = ?').bind(c).first();
     if (!g) return null;
     const n = await db.prepare('SELECT COUNT(*) AS n FROM sync_devices WHERE code = ?').bind(c).first('n');
-    return {code: c, devices: n, data: JSON.parse(g.data || '{}')};
+    // Unlimited solves logged for each of the group's devices
+    const solvedBy = Object.fromEntries((await db.prepare("SELECT device, COUNT(*) AS n FROM plays WHERE outcome = 'solved' AND device IN (SELECT device FROM sync_devices WHERE code = ?) GROUP BY device").bind(c).all()).results.map(r => [r.device, r.n]));
+    return {code: c, devices: n, data: JSON.parse(g.data || '{}'), solvedBy};
   };
   const link = c => db.prepare('INSERT INTO sync_devices (device, code, created) VALUES (?,?,?) ON CONFLICT(device) DO UPDATE SET code = excluded.code').bind(device, c, Date.now()).run();
   const mine = await db.prepare('SELECT code FROM sync_devices WHERE device = ?').bind(device).first('code');

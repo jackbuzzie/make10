@@ -36,14 +36,14 @@ if (typeof document !== 'undefined') (function () {
     get hard() { return this.diff === 'hard'; },
     get m() { return modeOf(this); },
     digits: [], tokens: [], active: false, start: 0, tries: 0, tick: null,
-    sessSolved: store.get('uSolved', 0), sessStreak: store.get('uStreak', 0), // Unlimited: kept across visits today: sydneyDate(), day: sydneyDate(),
+    sessSolved: 0, sessStreak: store.get('uStreak', 0), // Unlimited: kept across visits today: sydneyDate(), day: sydneyDate(),
   };
   function modeOf(r) { r = cfg(r); return {adv: r.ops === 'advanced', join: r.join === 'on'}; }
   const cap = s => s[0].toUpperCase() + s.slice(1);
   function label(r) { r = cfg(r); return cap(r.diff) + ' | ' + cap(r.ops) + (r.join === 'on' ? ' | Join' : ''); }
   function setCfg(r) { Object.assign(S, cfg(r)); }
-  saveCfg(); // store settings in the current format
-  function saveCfg() { store.set('diff', S.diff); store.set('ops', S.ops); store.set('join', S.join); }
+  saveCfg(true); // store settings in the current format
+  function saveCfg(load) { store.set('diff', S.diff); store.set('ops', S.ops); store.set('join', S.join); if (!load) store.set('cfgAt', Date.now()); } // cfgAt: when you last chose them (Sync keeps the latest)
 
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000); }
   function feedback(msg, cls) { const f = $('feedback'); f.innerHTML = richExpr(msg || ''); f.className = 'feedback' + (msg ? ' show ' + cls : ''); }
@@ -1458,9 +1458,13 @@ if (typeof document !== 'undefined') (function () {
     renderUnlimitedStats();
     newUnlimited();
   }
+  // Unlimited Solved: each device's own count (synced, so it's the total across your devices); Streak: the latest
+  const uSolvedBy = () => { const m = store.get('uSolvedBy', {}), me = deviceId(); if (m[me] == null) m[me] = store.get('uSolved', 0); return m; };
+  const uTotal = () => Object.values(uSolvedBy()).reduce((a, b) => a + b, 0);
   function renderUnlimitedStats() {
+    S.sessSolved = uTotal();
     $('sessSolved').textContent = S.sessSolved; $('sessStreak').textContent = S.sessStreak;
-    store.set('uSolved', S.sessSolved); store.set('uStreak', S.sessStreak);
+    if (S.sessStreak !== store.get('uStreak', 0)) { store.set('uStreak', S.sessStreak); store.set('uStreakAt', Date.now()); }
     $('bestStreak').textContent = store.get('bestStreak', 0);
     if (S.tab === 'unlimited') $('timer').textContent = String(S.sessSolved);
   }
@@ -1506,7 +1510,8 @@ if (typeof document !== 'undefined') (function () {
       afterWin(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
     } else {
       uLog('solved', rawAnswer());
-      S.sessSolved++; S.sessStreak++;
+      { const m = uSolvedBy(), me = deviceId(); m[me]++; store.set('uSolvedBy', m); store.set('uSolved', m[me]); }
+      S.sessStreak++; syncSoon();
       if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
       renderUnlimitedStats();
       feedback('');
@@ -1541,7 +1546,9 @@ if (typeof document !== 'undefined') (function () {
   // Each device keeps its own copy and merges in the group's (pull), then sends the merged copy back (push).
   // A day both devices played keeps the first attempt (its time and streak); Play again answers and badges
   // from either are combined, the same answer (reordered too) counting once.
-  const SYNC_KEYS = ['daily3', 'archive', 'badges', 'bestStreak'];
+  // everything that's yours rather than this device's: results, badges, Unlimited counts, settings, and help seen
+  const SYNC_KEYS = ['daily3', 'archive', 'badges', 'bestStreak', 'uSolvedBy', 'uStreak', 'uStreakAt', 'uEver', 'seenHelp', 'diff', 'ops', 'join', 'cfgAt'];
+  const SYNC_DEF = {bestStreak: 0, uSolvedBy: {}, uStreak: 0, uStreakAt: 0, uEver: false, seenHelp: false, cfgAt: 0};
   const syncCode = () => store.get('sync', null);
   const fmtCode = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '…';
   function syncCall(body) {
@@ -1595,20 +1602,32 @@ if (typeof document !== 'undefined') (function () {
     }
     out.badges = mergeBadges(local.badges, remote.badges);
     out.bestStreak = Math.max(local.bestStreak || 0, remote.bestStreak || 0);
+    // Unlimited solves: each device's highest count (devices only add to their own)
+    out.uSolvedBy = {...(local.uSolvedBy || {})};
+    for (const [d, n] of Object.entries(remote.uSolvedBy || {})) out.uSolvedBy[d] = Math.max(out.uSolvedBy[d] || 0, n || 0);
+    // the most recent current streak and settings
+    const s = (remote.uStreakAt || 0) > (local.uStreakAt || 0) ? remote : local, c = (remote.cfgAt || 0) > (local.cfgAt || 0) ? remote : local;
+    out.uStreak = s.uStreak || 0; out.uStreakAt = s.uStreakAt || 0;
+    for (const k of ['diff', 'ops', 'join', 'cfgAt']) if (c[k] != null) out[k] = c[k];
+    out.uEver = !!(local.uEver || remote.uEver); out.seenHelp = !!(local.seenHelp || remote.seenHelp);
     return out;
   }
-  const localData = () => Object.fromEntries(SYNC_KEYS.map(k => [k, store.get(k, k === 'bestStreak' ? 0 : {})]));
+  const localData = () => ({...Object.fromEntries(SYNC_KEYS.map(k => [k, store.get(k, k in SYNC_DEF ? SYNC_DEF[k] : k === 'diff' || k === 'ops' || k === 'join' ? null : {})])), uSolvedBy: uSolvedBy()});
   function syncNow() { // pull, merge, recheck stale badges, save here, push back
     const code = syncCode(); if (!code) return Promise.resolve();
     let g;
     return syncCall({action: 'pull', code}).then(x => {
       g = x; const local = localData(), merged = mergeAll(local, g.data || {});
+      // solves the server has logged for each of your devices (Unlimited counts from before they were kept)
+      for (const [d, n] of Object.entries(g.solvedBy || {})) merged.uSolvedBy[d] = Math.max(merged.uSolvedBy[d] || 0, n);
       // badges merge by union, so recheck any day another device added badges to (it may hold ones since taken back)
       const lb = local.badges || {}, added = Object.keys(merged.badges || {}).filter(d => JSON.stringify(merged.badges[d]) !== JSON.stringify(lb[d]));
       return recheckBadges(merged, [...new Set([...staleBadgeDays(merged), ...added])]).then(b => { merged.badges = b.badges; return merged; });
     }).then(merged => {
       const before = JSON.stringify(localData());
-      SYNC_KEYS.forEach(k => store.set(k, merged[k]));
+      SYNC_KEYS.forEach(k => { if (merged[k] != null) store.set(k, merged[k]); });
+      S.sessStreak = store.get('uStreak', 0); renderUnlimitedStats();
+      if (!S.active && merged.cfgAt) setCfg({diff: merged.diff || S.diff, ops: merged.ops || S.ops, join: merged.join || S.join});
       if (JSON.stringify(merged) !== before) { renderStats(); renderOptions(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } }
       syncDevices = g.devices;
       return JSON.stringify(merged) === JSON.stringify(g.data || {}) ? null : syncCall({action: 'push', code, data: merged});
