@@ -1482,8 +1482,8 @@ if (typeof document !== 'undefined') (function () {
   $('revealBtn').addEventListener('click', () => {
     if (!S.revealed) {
       S.answers = allAnswers(S.digits, S.m, S.hard); S.ansIdx = 0;
-      uLog('revealed');
-      S.revealed = true; S.sessStreak = 0; S.active = false; renderUnlimitedStats(); renderExpr();
+      if (!S.solvedU) { uLog('revealed'); S.sessStreak = 0; } // after solving, seeing other answers costs nothing
+      S.revealed = true; S.active = false; renderUnlimitedStats(); renderExpr();
     } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
     const n = S.answers.length;
     if (!n) { feedback('No answer with these settings.', 'info'); return; }
@@ -1524,7 +1524,7 @@ if (typeof document !== 'undefined') (function () {
       if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
       renderUnlimitedStats();
       feedback('');
-      S.solvedU = true; $('skipBtn').textContent = 'Next'; // wait for Next or Enter
+      S.solvedU = true; $('skipBtn').textContent = 'Next'; $('revealBtn').textContent = 'Another answer'; // wait for Next or Enter
     }
   }
 
