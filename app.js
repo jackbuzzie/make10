@@ -1025,19 +1025,21 @@ if (typeof document !== 'undefined') (function () {
     $('moreStatsBtn').textContent = open ? 'Fewer stats' : 'More stats';
   });
   // reads a raw answer (digit slots 0-3, + - * / ( ) ^ r !) as a tree: 3+ advanced moves, or 2 stacked
-  function isFancy(raw) {
+  // 🎩: three advanced moves, or two with one inside the other. Only moves that change something count:
+  // not ! on 1 or 2 (1!!!! is still 1), √ of 0 or 1, or ^ 1
+  function isFancy(raw, digits = S.digits) {
     let i = 0; const pk = () => raw[i], ADV = {'^': 1, 'r': 1, '!': 1};
-    const expr = () => { let n = term(); while (pk() === '+' || pk() === '-') { i++; n = {k: [n, term()]}; } return n; };
-    const term = () => { let n = pw(); for (;;) { if (pk() === '*' || pk() === '/') { i++; n = {k: [n, pw()]}; } else if (pk() === '(' || pk() === 'r' || (/\d/.test(pk() || '') && raw[i - 1] === ')')) n = {k: [n, pw()]}; else return n; } };
-    const pw = () => { const b = un(); if (pk() === '^') { i++; return {op: '^', k: [b, pw()]}; } return b; };
-    const un = () => { if (pk() === '-') { i++; return {k: [un()]}; } if (pk() === 'r') { i++; return {op: 'r', k: [un()]}; } return post(); };
-    const post = () => { let n = prim(); while (pk() === '!') { i++; n = {op: '!', k: [n]}; } return n; };
-    const prim = () => { if (pk() === '(') { i++; const n = expr(); if (pk() === ')') i++; return n; } let d = 0; while (/\d/.test(pk() || '')) { i++; d++; } if (!d) throw 0; return {}; };
+    const expr = () => { let n = term(); while (pk() === '+' || pk() === '-') { const o = raw[i++], b = term(); n = {k: [n, b], v: o === '+' ? n.v + b.v : n.v - b.v}; } return n; };
+    const term = () => { let n = pw(); for (;;) { if (pk() === '*' || pk() === '/') { const o = raw[i++], b = pw(); n = {k: [n, b], v: o === '*' ? n.v * b.v : n.v / b.v}; } else if (pk() === '(' || pk() === 'r' || (/\d/.test(pk() || '') && raw[i - 1] === ')')) { const b = pw(); n = {k: [n, b], v: n.v * b.v}; } else return n; } };
+    const pw = () => { const b = un(); if (pk() === '^') { i++; const e = pw(); return {op: '^', k: [b, e], v: Math.pow(b.v, e.v), same: Math.abs(e.v - 1) < 1e-9}; } return b; };
+    const un = () => { if (pk() === '-') { i++; const a = un(); return {k: [a], v: -a.v}; } if (pk() === 'r') { i++; const a = un(); return {op: 'r', k: [a], v: Math.sqrt(a.v), same: a.v === 0 || a.v === 1}; } return post(); };
+    const post = () => { let n = prim(); while (pk() === '!') { i++; const r = Math.round(n.v); let f = 1; for (let k = 2; k <= r; k++) f *= k; n = {op: '!', k: [n], v: f, same: r === 1 || r === 2}; } return n; };
+    const prim = () => { if (pk() === '(') { i++; const n = expr(); if (pk() === ')') i++; return n; } let d = ''; while (/\d/.test(pk() || '')) d += digits[+raw[i++]]; if (!d) throw 0; return {v: Number(d)}; };
     try {
       const t = expr(); let moves = 0, stacked = false;
-      (function walk(x, inAdv) { const adv = ADV[x.op]; if (adv) { moves++; if (inAdv) stacked = true; } (x.k || []).forEach(c => walk(c, adv)); })(t, false);
+      (function walk(x, inAdv) { const adv = ADV[x.op] && !x.same; if (adv) { moves++; if (inAdv) stacked = true; } (x.k || []).forEach(c => walk(c, adv)); })(t, false);
       return moves >= 3 || (moves >= 2 && stacked);
-    } catch (e) { return (raw.match(/[\^r!]/g) || []).length >= 3; }
+    } catch (e) { return false; }
   }
   // remember a badge the share text has shown: once per answer for each kind (Found them all once per day).
   // stored per day as a list of answer keys; an older 1 (one per day) is taken to be the answer seen first
@@ -1094,7 +1096,7 @@ if (typeof document !== 'undefined') (function () {
         // 🐣 replaces 🥇 on the answer that was your first on that setting
         const opener = new Set(uniq.map(l => res.find(x => label(x.c) === l).key));
         d.first = res.filter(x => x.f.first && !(x.f.setFirst && opener.has(x.key))).map(x => x.key);
-        d.fancy = res.filter(x => isFancy(x.raw)).map(x => x.key);
+        d.fancy = res.filter(x => isFancy(x.raw, ans.get(x.key).digits)).map(x => x.key);
         d.setFirst = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFirst));
         d.fast = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFastest));
         // 💯 and 🎛️ from the answer list for that day's carriage
@@ -1679,9 +1681,9 @@ if (typeof document !== 'undefined') (function () {
   // badges: recheck once (answer keys changed), and any stale day; then catch up with your other devices
   (function () {
     const data = localData(), played = [...new Set([...Object.keys(data.daily3 || {}), ...Object.keys(data.archive || {})])];
-    const days = store.get('badgesV', 1) < 5 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player
+    const days = store.get('badgesV', 1) < 6 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing
     (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
-      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 5);
+      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 6);
         if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
       if (syncCode()) syncNow();
     });
