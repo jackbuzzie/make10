@@ -940,11 +940,17 @@ if (typeof document !== 'undefined') (function () {
         const setB = e.k === 0 ? [['setFirst', '🐣'], ['fast', '⚡']].filter(([b]) => badgeList(bd, b).includes(label(e.l))).map(([, x]) => x).join('') : ''; // per setting: on its first answer
         return setB + [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, x]) => x).join('');
       };
+      const was = $('ansStrip') ? $('ansStrip').scrollLeft : null; // keep the strip where it was
       $('resSub').innerHTML = es.length > 1
         ? 'Carriage <b>' + S.digits.join(' ') + '</b><div class="ans-strip" id="ansStrip">' + es.map((e, n) => { const b = chipBadges(e);
             return '<button type="button" class="ans-chip' + (n === ci ? ' on' : '') + '" data-lv="' + e.li + '" data-k="' + e.k + '" title="' + label(e.l) + '">' + setEmoji(e.l) + ' <b>' + fmtTime(e.t) + '</b>' + (b ? ' ' + b : '') + '</button>'; }).join('') + '</div>'
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(tOf(pick)) + '</b> | ' + modeTxt;
-      if (es.length > 1) requestAnimationFrame(() => { const st = $('ansStrip'), c = st && st.children[ci]; if (c) st.scrollTo({left: Math.max(0, c.offsetLeft - st.offsetLeft - 8), behavior: 'smooth'}); });
+      // then scroll only if the chip on show is out of view (none on the first showing's left edge)
+      if (es.length > 1) { const st = $('ansStrip'); if (st && was != null) st.scrollLeft = was;
+        requestAnimationFrame(() => { const c = st && st.children[ci]; if (!c) return;
+          const l = c.offsetLeft - st.offsetLeft, r = l + c.offsetWidth;
+          if (l < st.scrollLeft) st.scrollTo({left: Math.max(0, l - 8), behavior: 'smooth'});
+          else if (r > st.scrollLeft + st.clientWidth) st.scrollTo({left: r - st.clientWidth + 8, behavior: 'smooth'}); }); }
       $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', es.length > 1);
       if (ans) $('resSolution').innerHTML = (es.length > 1 ? '<div class="sol-count">Answer ' + (ci + 1) + ' of ' + es.length + ' | ' + TAP.toLowerCase() + ' for the next</div>' : '') + richExpr(ans + ' = 10');
     } else {
@@ -1205,7 +1211,7 @@ if (typeof document !== 'undefined') (function () {
     if (ok) toast('Copied'); else showShareBox(text); // couldn't copy: show a selectable box instead
   }
   $('resSub').addEventListener('click', e => {
-    const b = e.target.closest('.ans-chip'); if (!b) return;
+    const b = e.target.closest('.ans-chip'); if (!b || b.classList.contains('on')) return; // the one on show: nothing to do
     const rec = dailyRecord(); if (!rec) return;
     S.shareLevel = +b.dataset.lv; S.ansIdx = +b.dataset.k; showResult(rec); reorderedNote(rec);
   });
