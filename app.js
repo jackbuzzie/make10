@@ -192,7 +192,7 @@ if (typeof document !== 'undefined') (function () {
         if (r.complete && (!S.hard || r.ordered)) {
           // solved with brackets filled in: show (and send) the finished sum
           if (Math.abs(r.value - 10) < EPS && S.active && bt !== S.tokens) { S.tokens = bt; S.cur = bt.length; return renderExpr(); }
-          if (Math.abs(r.value - 10) < EPS) { p.classList.add('ten'); solved = S.active; }
+          if (Math.abs(r.value - 10) < EPS) { p.classList.add('ten'); solved = S.active && JSON.stringify(S.tokens) !== S.justSolved; }
           else {
             p.classList.add('miss');
             const k = S.digits.join('') + ':' + bt.map(t => t.t === 'd' ? 'd' + t.i : t.v).join(''); // a finished sum that misses counts as a wrong try, once
@@ -204,7 +204,7 @@ if (typeof document !== 'undefined') (function () {
       }
     }
     $('exprBox').classList.remove('bad');
-    if (S.active) $('exprBox').classList.remove('ok');
+    if (S.active) $('exprBox').classList.toggle('ok', !!S.justSolved && JSON.stringify(S.tokens) === S.justSolved);
     renderDigits(false);
     if (solved) win();
   }
@@ -345,7 +345,7 @@ if (typeof document !== 'undefined') (function () {
     if ($('helpModal').classList.contains('show')) { if (e.key === 'Escape') closeHelp(); return; }
     if ($('syncModal').classList.contains('show')) { if (e.key === 'Escape') closeSync(); else if (e.key === 'Enter' && document.activeElement === $('syncInput')) linkSync(); return; }
     if ($('statsModal').classList.contains('show')) { if (e.key === 'Escape') closeStats(); return; }
-    if (S.tab === 'unlimited' && !S.active && (S.solvedU || S.revealed) && e.key === 'Enter') { e.preventDefault(); $('skipBtn').click(); return; }
+    if (S.tab === 'unlimited' && (S.solvedU || S.revealed) && (!S.active || JSON.stringify(S.tokens) === S.justSolved) && e.key === 'Enter') { e.preventDefault(); $('skipBtn').click(); return; }
     if (!S.active || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (/^[0-9]$/.test(k)) typeDigit(Number(k));
@@ -1443,7 +1443,7 @@ if (typeof document !== 'undefined') (function () {
     let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
     setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
-    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.hint = false; S.hintAt = null;
+    S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.foundU = null; S.justSolved = null; S.hint = false; S.hintAt = null;
     S.start = Date.now(); S.tries = 0; uBegin();
     $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
@@ -1525,13 +1525,22 @@ if (typeof document !== 'undefined') (function () {
       const answer = exprText(), raw = rawAnswer();
       afterWin(() => finishDaily(true, elapsed, answer, raw), reduce ? 300 : 1300);
     } else {
-      uLog('solved', rawAnswer());
-      { const m = uSolvedBy(), me = deviceId(); m[me]++; store.set('uSolvedBy', m); store.set('uSolved', m[me]); }
-      S.sessStreak++; syncSoon();
-      if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
-      renderUnlimitedStats();
-      feedback('');
-      S.solvedU = true; $('skipBtn').textContent = 'Next'; $('revealBtn').textContent = 'Another answer'; // wait for Next or Enter
+      const key = canonKey(rawAnswer()) || rawAnswer();
+      if (S.solvedU) { // another answer for the same carriage: Solved only counts the carriage once
+        if (S.foundU.has(key)) feedback('Same answer, reordered.', 'info');
+        else { S.foundU.add(key); feedback(''); toast(S.foundU.size + ' answers'); }
+      } else {
+        uLog('solved', rawAnswer());
+        { const m = uSolvedBy(), me = deviceId(); m[me]++; store.set('uSolvedBy', m); store.set('uSolved', m[me]); }
+        S.sessStreak++; syncSoon();
+        if (S.sessStreak > store.get('bestStreak', 0)) store.set('bestStreak', S.sessStreak);
+        renderUnlimitedStats();
+        feedback('');
+        S.solvedU = true; S.foundU = new Set([key]); $('skipBtn').textContent = 'Next'; $('revealBtn').textContent = 'Another answer'; // Next or Enter moves on
+      }
+      // then keep editing: backspace or clear for another answer (Enter on the solved sum is Next)
+      S.justSolved = JSON.stringify(S.tokens);
+      setTimeout(() => { if (S.tab === 'unlimited' && S.solvedU && !S.revealed && !S.active && S.justSolved === JSON.stringify(S.tokens)) { S.active = true; renderExpr(); } }, reduce ? 300 : 900);
     }
   }
 
@@ -1542,7 +1551,7 @@ if (typeof document !== 'undefined') (function () {
   function afterWin(fn, ms) { pendingWin = {fn, t: setTimeout(() => { pendingWin = null; fn(); }, ms)}; }
   function flushWin() { if (!pendingWin) return; const p = pendingWin; pendingWin = null; clearTimeout(p.t); p.fn(); }
   function setTab(t) {
-    flushWin();
+    flushWin(); S.justSolved = null;
     if (S.tab === 'unlimited') uLog('left');
     if (timed() && S.active) { saveProgress(); stopTimer(); S.active = false; S.practice = false; } // the clock pauses until you come back
     S.tab = t;
