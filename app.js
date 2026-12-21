@@ -846,9 +846,10 @@ if (typeof document !== 'undefined') (function () {
     // tap: found / total on each setting that has answers, strictest first. Each answer counts once, on the
     // strictest setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced)
     const sr = settingRows(), covered = sr.filter(r => r.ks.some(k => mine.has(k))).length;
-    const rows = S.ansLeftOpen ? '<div class="ans-sets">' + sr.map(r => '<div><span>' + label(r.c) + '</span><b>' + r.ks.filter(k => mine.has(k)).length + ' of ' + r.ks.length + '</b></div>').join('') + '</div>' : '';
+    const ROWS_ON = false; // the per-setting table is off until its counts match the answers found (× 1 answers)
+    const rows = ROWS_ON && S.ansLeftOpen ? '<div class="ans-sets">' + sr.map(r => '<div><span>' + label(r.c) + '</span><b>' + r.ks.filter(k => mine.has(k)).length + ' of ' + r.ks.length + '</b></div>').join('') + '</div>' : '';
     box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
-      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (S.ansLeftOpen ? '' : ' | ' + TAP + ' for more') + '</div>' +
+      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (!ROWS_ON || S.ansLeftOpen ? '' : ' | ' + TAP + ' for more') + '</div>' +
       (sr.length > 1 && covered < sr.length ? '<div class="sub">🎛️ <b>' + covered + '</b> of ' + sr.length + ' settings</div>' : '') + rows;
     box.classList.remove('hidden-el');
   }
