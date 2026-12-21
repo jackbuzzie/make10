@@ -53,7 +53,32 @@ function parse(tokens) {
 }
 
 // flatten a chain of + and − (or × and ÷) into signed parts, then sort them
+// × 1, ÷ 1 and ^ 1 change nothing, as in the answer list: (2 − 1) × 3 + 7 is the same answer as (2 − 1) × (3 + 7)
+function val(n) {
+  if (n.num != null) return Number(n.num);
+  const a = n.a && val(n.a), b = n.b && val(n.b);
+  switch (n.op) {
+    case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; case 'neg': return -a;
+    case '^': return Math.pow(a, b); case 'r': return Math.sqrt(a);
+    default: { const r = Math.round(a); let f = 1; for (let k = 2; k <= r; k++) f *= k; return f; }
+  }
+}
+const isOne = n => Math.abs(val(n) - 1) < 1e-9;
+function factors(n) { // a product's parts (÷ parts with sign false), leaving out any that are 1
+  const out = [];
+  (function walk(x, sign) { if (x.op === '*') { walk(x.a, sign); walk(x.b, sign); } else if (x.op === '/') { walk(x.a, sign); walk(x.b, !sign); } else out.push({n: x, sign}); })(n, true);
+  const rest = out.filter(p => !isOne(p.n));
+  return rest.length ? rest : out;
+}
+function plain(n) { // drop ^ 1, and a product that's one part times 1s
+  for (;;) {
+    if (n.op === '^' && isOne(n.b)) { n = n.a; continue; }
+    if (n.op === '*' || n.op === '/') { const f = factors(n); if (f.length === 1 && f[0].sign) { n = f[0].n; continue; } }
+    return n;
+  }
+}
 function chain(n, ops, sign, out) {
+  n = plain(n);
   if (n.op === 'neg' && ops === '+-') chain(n.a, ops, !sign, out); // −x + 4 is the same answer as 4 − x
   else if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
   else if (n.op === ops[1]) { chain(n.a, ops, sign, out); chain(n.b, ops, !sign, out); }
@@ -65,7 +90,7 @@ function prodKey(n) {
   // a product or quotient; √a × √b and √a ÷ √b count as √(a × b) and √(a ÷ b) (the same answer by the rules of roots)
   const parts = []; let neg = false;
   // a bracketed sum in a product is written whichever way round sorts first; the sign that carries is handed to the sum around it
-  (function walk(x, sign) { if (x.op === '*') { walk(x.a, sign); walk(x.b, sign); } else if (x.op === '/') { walk(x.a, sign); walk(x.b, !sign); } else parts.push({n: x, sign}); })(n, true);
+  parts.push(...factors(n));
   const roots = parts.filter(p => p.n.op === 'r'), out = parts.filter(p => p.n.op !== 'r').map(p => {
     if (!['+', '-', 'neg'].includes(p.n.op)) return (p.sign ? '' : '~') + key(p.n);
     const a = '[' + chain(p.n, '+-', true, []).sort().join(',') + ']', b = '[' + chain(p.n, '+-', false, []).sort().join(',') + ']';
@@ -77,6 +102,7 @@ function prodKey(n) {
   return {k: out.length === 1 && out[0][0] !== '~' ? out[0] : '{' + out.sort().join(',') + '}', neg};
 }
 function key(n) {
+  n = plain(n);
   if (n.num != null) return n.num;
   if (n.op === '+' || n.op === '-' || n.op === 'neg') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
   if (n.op === '*' || n.op === '/') { const p = prodKey(n); return p.neg ? '[~' + p.k + ']' : p.k; }

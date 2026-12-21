@@ -788,7 +788,32 @@ if (typeof document !== 'undefined') (function () {
     }
 
     // flatten a chain of + and − (or × and ÷) into signed parts, then sort them
+    // × 1, ÷ 1 and ^ 1 change nothing, as in the answer list: (2 − 1) × 3 + 7 is the same answer as (2 − 1) × (3 + 7)
+    function val(n) {
+      if (n.num != null) return Number(n.num);
+      const a = n.a && val(n.a), b = n.b && val(n.b);
+      switch (n.op) {
+        case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; case 'neg': return -a;
+        case '^': return Math.pow(a, b); case 'r': return Math.sqrt(a);
+        default: { const r = Math.round(a); let f = 1; for (let k = 2; k <= r; k++) f *= k; return f; }
+      }
+    }
+    const isOne = n => Math.abs(val(n) - 1) < 1e-9;
+    function factors(n) { // a product's parts (÷ parts with sign false), leaving out any that are 1
+      const out = [];
+      (function walk(x, sign) { if (x.op === '*') { walk(x.a, sign); walk(x.b, sign); } else if (x.op === '/') { walk(x.a, sign); walk(x.b, !sign); } else out.push({n: x, sign}); })(n, true);
+      const rest = out.filter(p => !isOne(p.n));
+      return rest.length ? rest : out;
+    }
+    function plain(n) { // drop ^ 1, and a product that's one part times 1s
+      for (;;) {
+        if (n.op === '^' && isOne(n.b)) { n = n.a; continue; }
+        if (n.op === '*' || n.op === '/') { const f = factors(n); if (f.length === 1 && f[0].sign) { n = f[0].n; continue; } }
+        return n;
+      }
+    }
     function chain(n, ops, sign, out) {
+      n = plain(n);
       if (n.op === 'neg' && ops === '+-') chain(n.a, ops, !sign, out); // −x + 4 is the same answer as 4 − x
       else if (n.op === ops[0]) { chain(n.a, ops, sign, out); chain(n.b, ops, sign, out); }
       else if (n.op === ops[1]) { chain(n.a, ops, sign, out); chain(n.b, ops, !sign, out); }
@@ -800,7 +825,7 @@ if (typeof document !== 'undefined') (function () {
       // a product or quotient; √a × √b and √a ÷ √b count as √(a × b) and √(a ÷ b) (the same answer by the rules of roots)
       const parts = []; let neg = false;
       // a bracketed sum in a product is written whichever way round sorts first; the sign that carries is handed to the sum around it
-      (function walk(x, sign) { if (x.op === '*') { walk(x.a, sign); walk(x.b, sign); } else if (x.op === '/') { walk(x.a, sign); walk(x.b, !sign); } else parts.push({n: x, sign}); })(n, true);
+      parts.push(...factors(n));
       const roots = parts.filter(p => p.n.op === 'r'), out = parts.filter(p => p.n.op !== 'r').map(p => {
         if (!['+', '-', 'neg'].includes(p.n.op)) return (p.sign ? '' : '~') + key(p.n);
         const a = '[' + chain(p.n, '+-', true, []).sort().join(',') + ']', b = '[' + chain(p.n, '+-', false, []).sort().join(',') + ']';
@@ -812,6 +837,7 @@ if (typeof document !== 'undefined') (function () {
       return {k: out.length === 1 && out[0][0] !== '~' ? out[0] : '{' + out.sort().join(',') + '}', neg};
     }
     function key(n) {
+      n = plain(n);
       if (n.num != null) return n.num;
       if (n.op === '+' || n.op === '-' || n.op === 'neg') return '[' + chain(n, '+-', true, []).sort().join(',') + ']';
       if (n.op === '*' || n.op === '/') { const p = prodKey(n); return p.neg ? '[~' + p.k + ']' : p.k; }
@@ -839,14 +865,14 @@ if (typeof document !== 'undefined') (function () {
   function renderAnsLeft() {
     const box = $('ansLeft'), rec = dailyRecord(), mine = foundKeys();
     if (!rec || !rec.solved || !mine) { box.classList.add('hidden-el'); return; }
-    const all = [...allAnswerKeys()], more = all.filter(k => !mine.has(k)).length;
+    const sr = settingRows(S.digits, myAnswers()), all = sr.flatMap(r => r.ks), more = all.filter(k => !mine.has(k)).length;
     if (!more) { box.classList.add('hidden-el'); return; }
     const f = foundNow[S.day + rec.raw], seen = f && f.keys ? new Set(f.keys) : null;
     const nobody = seen ? all.filter(k => !seen.has(k)).length : 0;
     // tap: found / total on each setting that has answers, strictest first. Each answer counts once, on the
     // strictest setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced)
-    const sr = settingRows(), covered = sr.filter(r => r.ks.some(k => mine.has(k))).length;
-    const ROWS_ON = false; // the per-setting table is off until its counts match the answers found (× 1 answers)
+    const covered = sr.filter(r => r.ks.some(k => mine.has(k))).length;
+    const ROWS_ON = true; // the per-setting table (it was off while × 1 answers didn't match the list)
     const rows = ROWS_ON && S.ansLeftOpen ? '<div class="ans-sets">' + sr.map(r => '<div><span>' + label(r.c) + '</span><b>' + r.ks.filter(k => mine.has(k)).length + ' of ' + r.ks.length + '</b></div>').join('') + '</div>' : '';
     box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
       '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (!ROWS_ON || S.ansLeftOpen ? '' : ' | ' + TAP + ' for more') + '</div>' +
@@ -855,12 +881,17 @@ if (typeof document !== 'undefined') (function () {
   }
   // the settings that have answers of their own, strictest first: each answer counts once, on the strictest
   // setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced). 🎛️ = one from each
-  function settingRows(digits = S.digits) {
+  // An answer of yours the list doesn't have (it only keeps one way of making each part) is added to the
+  // setting it was found on, so it always counts as found. mine: answer key -> {c: its setting}
+  function settingRows(digits = S.digits, mine = null) {
     const sets = [], placed = new Set();
     for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
     sets.sort((a, b) => rank(b) - rank(a));
-    return sets.map(c => { const ks = [...keysOn(c, digits)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); return {c, ks}; }).filter(r => r.ks.length);
+    const rows = sets.map(c => { const ks = [...keysOn(c, digits)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); return {c, ks}; });
+    if (mine) for (const [k, {c}] of mine) if (!placed.has(k)) { placed.add(k); const r = rows.find(r => label(r.c) === label(c)); if (r) r.ks.push(k); }
+    return rows.filter(r => r.ks.length);
   }
+  const myAnswers = () => { const rec = dailyRecord(); return rec && rec.solved ? dayAnswers([rec], S.day) : null; };
   $('ansLeft').addEventListener('click', () => { S.ansLeftOpen = !S.ansLeftOpen; renderAnsLeft(); });
   // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
   function setFound(f) {
@@ -1111,7 +1142,7 @@ if (typeof document !== 'undefined') (function () {
         d.setFirst = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFirst));
         d.fast = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFastest));
         // 💯 and 🎛️ from the answer list for that day's carriage
-        const digits = res[0] && ans.get(res[0].key).digits, mine = new Set(ans.keys()), rows = settingRows(digits), all = allAnswerKeys(digits);
+        const digits = res[0] && ans.get(res[0].key).digits, mine = new Set(ans.keys()), rows = settingRows(digits, ans), all = allAnswerKeys(digits);
         if (all.size > 1 && [...all].every(k => mine.has(k))) d.all = ['all'];
         if (rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)))) d.every = ['every'];
         Object.keys(d).forEach(k => { if (Array.isArray(d[k]) && !d[k].length) delete d[k]; });
@@ -1174,7 +1205,7 @@ if (typeof document !== 'undefined') (function () {
     // 🐣 replaces 🥇 when this answer was your first on its setting (the one that made you first there)
     const opener = lv && lv.map((l, i) => label(l) === label(pick) && ((l.raws && l.raws[0]) || (i === 0 ? rec.raw : null))).find(Boolean);
     const medal = !unique && !!(fd && fd.first) && !(setFirst && sr === opener);
-    const rows = lv ? settingRows() : [], mine = lv && foundKeys(), every = !!mine && rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)));
+    const rows = lv ? settingRows(S.digits, myAnswers()) : [], mine = lv && foundKeys(), every = !!mine && rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)));
     const badges = rec.solved ? [...(fancy ? ['🎩 Fancy answer'] : []), ...(setFirst ? ['🐣 First on this setting'] : []), ...(fast ? ['⚡ Fastest on this setting'] : []),
       ...(unique ? ['🦄 Unique answer'] : medal ? ['🥇 First to this answer'] : []), ...(every && !(allFound && nth > 1) ? ['🎛️ Every setting'] : []),
       ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : [])] : [];
@@ -1708,9 +1739,9 @@ if (typeof document !== 'undefined') (function () {
   // badges: recheck once (answer keys changed), and any stale day; then catch up with your other devices
   (function () {
     const data = localData(), played = [...new Set([...Object.keys(data.daily3 || {}), ...Object.keys(data.archive || {})])];
-    const days = store.get('badgesV', 1) < 6 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing
+    const days = store.get('badgesV', 1) < 7 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing; 7: × 1, ÷ 1 and ^ 1 answers merge
     (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
-      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 6);
+      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 7);
         if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
       if (syncCode()) syncNow();
     });
