@@ -282,3 +282,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 #unlimitedBtns.hidden-el + #dailyBtns.hidden-el + .a2hs{display:none;}
 #a2hsPlay{margin-top:0;}
 #dailyStart .digits{cursor:pointer;}
+
+/* * under Found this answer: only you so far, but not (yet) a 🦄 */
+.only-note{font-size:.8rem;color:var(--muted);text-align:center;margin:6px 0 0;}
+.only-note b,.stat-num sup.star{color:var(--accent);font-weight:700;}
+.stat-num sup.star{font-size:.6em;margin-left:1px;}

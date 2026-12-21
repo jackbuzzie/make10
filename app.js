@@ -869,8 +869,12 @@ if (typeof document !== 'undefined') (function () {
     const rec = dailyRecord(), lv = rec && rec.solved ? levelsOf(rec) : [], sr = rec && rec.solved ? shownRaw(rec) : null;
     const lvOf = lv.find((l, i) => (l.raws || (i === 0 ? [rec.raw] : [])).includes(sr)), opener = lvOf && ((lvOf.raws && lvOf.raws[0]) || rec.raw);
     const medal = !uniq && !!(f && f.first) && !(f.setFirst && sr === opener);
-    $('cRareNum').textContent = !f || f.found == null ? '–' : uniq ? '🦄' : medal ? '🥇' : f.found.toLocaleString();
-    $('cRareLbl').textContent = uniq ? 'Unique answer' : medal ? 'First to answer' : f && f.found === 1 ? 'Only you so far' : 'Found this answer';
+    // only you so far but not a 🦄 (yet): 1* and why underneath
+    const star = !!f && f.found === 1 && !uniq && f.solvers != null;
+    $('cRareNum').innerHTML = !f || f.found == null ? '–' : uniq ? '🦄' : medal ? '🥇' : f.found.toLocaleString() + (star ? '<sup class="star">*</sup>' : '');
+    $('cRareLbl').textContent = uniq ? 'Unique answer' : medal ? 'First to answer' : 'Found this answer';
+    $('cOnlyNote').classList.toggle('hidden-el', !star);
+    if (star) $('cOnlyNote').innerHTML = '<b>*</b> Only you so far | 🦄 needs ' + (f.solvers < MIN_PLAYERS ? MIN_PLAYERS + ' players (' + f.solvers + ' so far)' : 'two to share an answer');
     // on the setting the answer on show was found on: ⚡ fastest, else 🐣 first, in place of Faster than %
     if (f && (f.setFastest || f.setFirst)) { $('cFastNum').textContent = f.setFastest ? '⚡' : '🐣'; $('cFastLbl').textContent = f.setFastest ? 'Fastest' : 'First solve'; }
   }
