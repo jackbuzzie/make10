@@ -164,7 +164,8 @@ main{width:100%;max-width:460px;padding:6px 16px 40px;display:flex;flex-directio
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;}
 .stat-num{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;}
 .stat-label{font-size:.75rem;color:var(--muted);font-weight:500;margin-top:2px;}
-.stats.badges{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);}
+.stats.badges{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:center;row-gap:4px;}
+.stats.badges>[data-b]{flex:0 0 calc(25% - 3px);} /* 4 a row, a short last row centred */
 .stats.badges .stat-num{font-size:1.15rem;}
 .start-streak{margin:-4px 0 16px;font-weight:700;font-size:1rem;text-align:center;}
 .start-streak span{color:var(--muted);font-weight:500;}
