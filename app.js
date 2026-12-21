@@ -1481,7 +1481,13 @@ if (typeof document !== 'undefined') (function () {
   // each tap shows the next distinct answer
   $('revealBtn').addEventListener('click', () => {
     if (!S.revealed) {
-      S.answers = allAnswers(S.digits, S.m, S.hard); S.ansIdx = 0;
+      // every setting's answers, each once on the strictest setting it works on (strictest first)
+      const sets = [], seen = new Set(); S.answers = [];
+      for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
+      sets.sort((a, b) => rank(b) - rank(a)).forEach(c => allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999).forEach(a => {
+        const r = textToRaw(prettyExpr(a)), k = (r && canonKey(r)) || a; if (!seen.has(k)) { seen.add(k); S.answers.push({a, c}); }
+      }));
+      S.ansIdx = 0;
       if (!S.solvedU) { uLog('revealed'); S.sessStreak = 0; } // after solving, seeing other answers costs nothing
       S.revealed = true; S.active = false; renderUnlimitedStats(); renderExpr();
     } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
@@ -1489,8 +1495,9 @@ if (typeof document !== 'undefined') (function () {
     if (!n) { feedback('No answer with these settings.', 'info'); return; }
     // shown where the sum is typed, so there's no gap above it
     feedback(''); $('exprBox').classList.remove('bad');
-    $('expr').innerHTML = richExpr(prettyExpr(S.answers[S.ansIdx]) + ' = 10');
-    const p = $('preview'); p.className = 'preview'; p.textContent = n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n : '';
+    const cur = S.answers[S.ansIdx];
+    $('expr').innerHTML = richExpr(prettyExpr(cur.a) + ' = 10');
+    const p = $('preview'); p.className = 'preview'; p.textContent = (n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n + ' | ' : '') + label(cur.c);
     $('revealBtn').textContent = n > 1 ? 'Another answer' : 'Show answer';
   });
 
