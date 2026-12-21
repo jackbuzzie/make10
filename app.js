@@ -905,7 +905,7 @@ if (typeof document !== 'undefined') (function () {
     $('cRareNum').innerHTML = !f || f.found == null ? '–' : uniq ? '🦄' : medal ? '🥇' : f.found.toLocaleString() + (star ? '<sup class="star">*</sup>' : '');
     $('cRareLbl').textContent = uniq ? 'Unique answer' : medal ? 'First to answer' : 'Found this answer';
     $('cOnlyNote').classList.toggle('hidden-el', !star);
-    if (star) $('cOnlyNote').innerHTML = '<b>*</b> Only you so far | 🦄 needs ' + (f.solvers < MIN_PLAYERS ? MIN_PLAYERS + ' players (' + f.solvers + ' so far)' : 'two to share an answer');
+    if (star) $('cOnlyNote').innerHTML = '<b>*</b> Only you so far | 🦄 needs ' + (f.solvers < MIN_PLAYERS ? MIN_PLAYERS + ' solvers (' + f.solvers + ' so far)' : 'two to share an answer');
     // on the setting the answer on show was found on: ⚡ fastest, else 🐣 first, in place of Faster than %
     if (f && (f.setFastest || f.setFirst)) { $('cFastNum').textContent = f.setFastest ? '⚡' : '🐣'; $('cFastLbl').textContent = f.setFastest ? 'Fastest' : 'First solve'; }
   }
