@@ -895,6 +895,7 @@ if (typeof document !== 'undefined') (function () {
   $('ansLeft').addEventListener('click', () => { S.ansLeftOpen = !S.ansLeftOpen; renderAnsLeft(); });
   // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
   function setFound(f) {
+    const badge = (e, t) => '<span class="tile-badge" role="img" title="' + t + '" aria-label="' + t + '">' + e + '</span>';
     const uniq = !!(f && f.found === 1 && f.solvers >= MIN_PLAYERS && f.top != null && f.top >= 2);
     // 🥇 unless 🐣 replaces it (the answer that made you first on its setting), as in the share text
     const rec = dailyRecord(), lv = rec && rec.solved ? levelsOf(rec) : [], sr = rec && rec.solved ? shownRaw(rec) : null;
@@ -902,12 +903,13 @@ if (typeof document !== 'undefined') (function () {
     const medal = !uniq && !!(f && f.first) && !(f.setFirst && sr === opener);
     // only you so far but not a 🦄 (yet): 1* and why underneath
     const star = !!f && f.found === 1 && !uniq && f.solvers != null;
-    $('cRareNum').innerHTML = !f || f.found == null ? '–' : uniq ? '🦄' : medal ? '🥇' : f.found.toLocaleString() + (star ? '<sup class="star">*</sup>' : '');
-    $('cRareLbl').textContent = uniq ? 'Unique answer' : medal ? 'First to answer' : 'Found this answer';
+    $('cRareNum').innerHTML = !f || f.found == null ? '–' : uniq ? '🦄' : f.found.toLocaleString() + (medal ? badge('🥇', 'First to this answer') : star ? '<sup class="star">*</sup>' : '');
+    $('cRareLbl').textContent = uniq ? 'Unique answer' : 'Found this answer';
     $('cOnlyNote').classList.toggle('hidden-el', !star);
     if (star) $('cOnlyNote').innerHTML = '<b>*</b> 🦄 needs ' + (f.solvers < MIN_PLAYERS ? MIN_PLAYERS + ' solvers (' + f.solvers + ' so far)' : 'two to share an answer');
-    // on the setting the answer on show was found on: ⚡ fastest, else 🐣 first, in place of Faster than %
-    if (f && (f.setFastest || f.setFirst)) { $('cFastNum').textContent = f.setFastest ? '⚡' : '🐣'; $('cFastLbl').textContent = f.setFastest ? 'Fastest' : 'First solve'; }
+    // on the setting the answer on show was found on: ⚡ fastest, else 🐣 first, beside Faster than %
+    const old = $('cFastNum').querySelector('.tile-badge'); if (old) old.remove();
+    if (f && (f.setFastest || f.setFirst)) $('cFastNum').insertAdjacentHTML('beforeend', f.setFastest ? badge('⚡', 'Fastest on this setting') : badge('🐣', 'First on this setting'));
   }
   function foundShare(day, raw) {
     const k = day + raw;
