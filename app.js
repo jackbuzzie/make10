@@ -900,16 +900,17 @@ if (typeof document !== 'undefined') (function () {
     // 🥇 unless 🐣 replaces it (the answer that made you first on its setting), as in the share text
     const rec = dailyRecord(), lv = rec && rec.solved ? levelsOf(rec) : [], sr = rec && rec.solved ? shownRaw(rec) : null;
     const lvOf = lv.find((l, i) => (l.raws || (i === 0 ? [rec.raw] : [])).includes(sr)), opener = lvOf && ((lvOf.raws && lvOf.raws[0]) || rec.raw);
-    const medal = !uniq && !!(f && f.first) && !(f.setFirst && sr === opener);
+    const chick = !!(f && f.setFirst) && sr === opener, medal = !uniq && !!(f && f.first) && !chick;
     // only you so far but not a 🦄 (yet): 1* and why underneath
     const star = !!f && f.found === 1 && !uniq && f.solvers != null;
-    $('cRareNum').innerHTML = !f || f.found == null ? '–' : uniq ? '🦄' : f.found.toLocaleString() + (medal ? badge('🥇', 'First to this answer') : star ? '<sup class="star">*</sup>' : '');
+    $('cRareNum').innerHTML = !f || f.found == null ? '–' : (uniq ? '🦄' : f.found.toLocaleString() + (star ? '<sup class="star">*</sup>' : '')) +
+      (chick ? badge('🐣', 'First on this setting') : medal ? badge('🥇', 'First to this answer') : '');
     $('cRareLbl').textContent = uniq ? 'Unique answer' : 'Found this answer';
     $('cOnlyNote').classList.toggle('hidden-el', !star);
     if (star) $('cOnlyNote').innerHTML = '<b>*</b> 🦄 needs ' + (f.solvers < MIN_PLAYERS ? MIN_PLAYERS + ' solvers (' + f.solvers + ' so far)' : 'two to share an answer');
-    // on the setting the answer on show was found on: ⚡ fastest, else 🐣 first, beside Faster than %
+    // fastest on the setting the answer on show was found on: ⚡ beside Faster than %
     const old = $('cFastNum').querySelector('.tile-badge'); if (old) old.remove();
-    if (f && (f.setFastest || f.setFirst)) $('cFastNum').insertAdjacentHTML('beforeend', f.setFastest ? badge('⚡', 'Fastest on this setting') : badge('🐣', 'First on this setting'));
+    if (f && f.setFastest) $('cFastNum').insertAdjacentHTML('beforeend', badge('⚡', 'Fastest on this setting'));
   }
   function foundShare(day, raw) {
     const k = day + raw;
