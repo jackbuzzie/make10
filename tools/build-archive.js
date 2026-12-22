@@ -81,3 +81,17 @@ ${urls.map(u => `  <url><loc>${u}</loc></url>`).join('\n')}
 </urlset>
 `);
 console.log(`archive: ${rows.length} puzzles up to ${dateOf(last)}`);
+
+// at deploy, stamp our scripts and stylesheet with a hash of their contents (app.js?v=1a2b3c4d), so a new page
+// never runs with an old file the browser kept (GitHub Pages lets it keep them for 10 minutes)
+if (process.env.CI) {
+  const file = path.join(ROOT, 'index.html');
+  const hash = f => require('crypto').createHash('sha256').update(fs.readFileSync(path.join(ROOT, f))).digest('hex').slice(0, 8);
+  let html = fs.readFileSync(file, 'utf8');
+  for (const [attr, f] of [['href', 'style.css'], ['src', 'engine.js'], ['src', 'app.js']]) {
+    const from = `${attr}="${f}"`;
+    if (!html.includes(from)) throw new Error(`index.html: ${from} not found to stamp`);
+    html = html.replace(from, `${attr}="${f}?v=${hash(f)}"`);
+  }
+  fs.writeFileSync(file, html);
+}
