@@ -253,6 +253,13 @@ main{width:100%;max-width:460px;padding:10px 16px 40px;display:flex;flex-directi
 .modal li + li{margin-top:4px;}
 .modal code{background:var(--bg);padding:1px 6px;border-radius:6px;font-family:inherit;font-weight:600;}
 .modal .btn{width:100%;margin-top:20px;}
+/* How to play: a little tighter, so it fits a short window without a scroll bar */
+#helpModal .modal{padding:24px 24px 20px;max-height:100%;}
+#helpModal h2{margin-bottom:6px;}
+#helpModal h3{margin:12px 0 3px;}
+#helpModal p,#helpModal li{line-height:1.45;}
+#helpModal li + li{margin-top:2px;}
+#helpModal .btn{margin-top:14px;}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);background:var(--text);color:var(--on-text);padding:10px 16px;border-radius:12px;font-size:.88rem;font-weight:600;opacity:0;transition:all .25s;z-index:60;pointer-events:none;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 @media (max-width:400px){
