@@ -953,9 +953,6 @@ if (typeof document !== 'undefined') (function () {
   const setEmoji = c => (c.diff === 'hard' ? '➡️' : '🔀') + (c.ops === 'advanced' ? '🧮' : '➕') + (c.join === 'on' ? '🔗' : '');
   function showResult(rec) {
     setTimeout(renderAnsLeft);
-    // never played Unlimited: its button is tinted 'Try Unlimited'
-    const tryU = !store.get('uEver', false) && !store.get('bestStreak', 0); // a best Unlimited streak means you've played it before
-    $('toUnlimitedBtn').textContent = tryU ? 'Try Unlimited' : 'Unlimited'; $('toUnlimitedBtn').classList.toggle('try', tryU);
     $('dailyStart').classList.add('hidden-el'); // e.g. a result arriving from Sync while Start is on show
     const box = $('dailyResult'); box.classList.remove('hidden-el');
     renderA2hs();
@@ -1439,8 +1436,6 @@ if (typeof document !== 'undefined') (function () {
       const a = document.createElement('a'), u = URL.createObjectURL(igCache[pickKey()]); a.href = u; a.download = imgFile().name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
     }
   });
-  $('toUnlimitedBtn').addEventListener('click', () => setTab('unlimited'));
-  $('toArchiveBtn').addEventListener('click', () => setTab('archive'));
   // Play again: same carriage and settings, any setting allowed; the clock carries on from your total time
   $('harderBtn').addEventListener('click', () => {
     const rec = dailyRecord(); if (!rec) return;
@@ -1597,7 +1592,7 @@ if (typeof document !== 'undefined') (function () {
     if (t === 'daily') { setCfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)}); showDaily(); }
     else if (t === 'archive') showArchive();
     else { store.set('uEver', true); setCfg({diff: store.get('diff', 'easy'), ops: store.get('ops', 'advanced'), join: store.get('join', undefined)}); showUnlimited(); }
-    renderHint();
+    renderHint(); scrollTo(0, 0); // the tabs stay on screen, so you can switch from partway down
   }
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   function openStats() { renderStats(); $('statsModal').classList.add('show'); }

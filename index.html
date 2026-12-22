@@ -35,6 +35,7 @@
 </head>
 <body>
 <div class="app">
+<div class="top">
 <header>
   <div class="hdr-side"><a class="icon-btn" href="https://jackbuzzie.com/" title="jackbuzzie.com" aria-label="Back to jackbuzzie.com"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a></div>
   <h1>make10</h1>
@@ -43,14 +44,14 @@
     <button class="icon-btn" id="fbkBtn" type="button" title="Send feedback" aria-label="Send feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.2 6.5L4 20l1.1-4.3A7.5 7.5 0 1 1 20 12.5z"/></svg></button><button class="icon-btn" id="helpBtn" title="How to play" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="16.9" r=".6" fill="currentColor" stroke="none"/></svg></button>
   </div>
 </header>
-
-<main>
   <div class="tabs">
     <button class="tab active" data-tab="daily">Daily</button>
     <button class="tab" data-tab="unlimited">Unlimited</button>
     <button class="tab" data-tab="archive">Archive</button>
   </div>
+</div>
 
+<main>
   <div class="settings" id="settings">
     <div class="settings-panel" id="settingsPanel">
       <div class="set-row"><div class="set-label">Mode</div>
@@ -110,10 +111,6 @@
       <button class="btn btn-secondary" id="harderBtn">Play again</button>
     </div>
     <div class="ans-left hidden-el" id="ansLeft"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn btn-secondary" id="toUnlimitedBtn">Unlimited</button>
-      <button class="btn btn-secondary" id="toArchiveBtn">Archive</button>
-    </div>
     <div class="divider"></div>
     <div class="next-in" id="resNext">Next carriage in <b data-stat="next">--:--:--</b></div>
   </div>
