@@ -1,6 +1,7 @@
 // make10 stats API (Cloudflare Worker + D1)
 //   POST /result  {day, device, solved, time, answer, diff, ops, join}  -> stats
 //   GET  /stats?day=YYYY-MM-DD&device=ID                               -> stats
+//   GET  /ratings                                                       -> {ratings: {day: stars}}  (past days with enough players)
 //   POST /extra   {day, device, answer, diff, ops, join}                -> how many others found it
 //   POST /play    {device, digits, outcome, time, answer, diff, ops, join, start_cfg, hint_ms} -> {ok}  (unlimited plays)
 //   POST /start   {day, device, pwa}                                    -> {ok}  (today's daily started)
@@ -35,14 +36,38 @@ async function hashIp(ip, day) {
 
 // whole-day numbers, kept briefly so a rush of players doesn't re-read every row each time
 const dayCache = new Map();
+// difficulty, 1-5 stars, from how long the middle player took. Giving up counts as very slow. Null until enough have played.
+const RATE_MIN = 10, STAR_S = [30, 50, 75, 120];
+function starsOf(rows) { // [{solved, time_ms}]
+  if (rows.length < RATE_MIN) return null;
+  const t = rows.map(r => r.solved ? r.time_ms / 1000 : 900).sort((a, b) => a - b), n = t.length;
+  const mid = n % 2 ? t[n >> 1] : (t[n / 2 - 1] + t[n / 2]) / 2;
+  return 1 + STAR_S.filter(x => mid >= x).length;
+}
+// midnight in Sydney at the end of a day: the rating is locked then, though a late result can still arrive
+function endOf(day) {
+  const z = Date.parse(day + 'T00:00:00Z') + 864e5;
+  for (const h of [11, 10]) if (sydney(new Date(z - h * 36e5)) !== day && sydney(new Date(z - h * 36e5 - 1)) === day) return z - h * 36e5;
+  return z;
+}
+let ratingsHit = null;
+async function ratings(db) { // every past day with a rating
+  if (ratingsHit && Date.now() - ratingsHit.at < 300000) return ratingsHit.v;
+  const today = sydney(new Date()), by = {}, v = {};
+  for (const r of (await db.prepare('SELECT day, solved, time_ms, created FROM results WHERE day < ?').bind(today).all()).results) (by[r.day] = by[r.day] || []).push(r);
+  for (const d in by) { const end = endOf(d), n = starsOf(by[d].filter(r => r.created < end)); if (n) v[d] = n; }
+  ratingsHit = {at: Date.now(), v};
+  return v;
+}
+
 async function dayTotals(db, day) {
   const hit = dayCache.get(day);
   if (hit && Date.now() - hit.at < 15000) return hit.v;
-  const {results} = await db.prepare('SELECT solved, time_ms, canon FROM results WHERE day = ?').bind(day).all();
+  const {results} = await db.prepare('SELECT solved, time_ms, canon, created FROM results WHERE day = ?').bind(day).all();
   const times = [], answers = {};
   for (const r of results) if (r.solved) { times.push(r.time_ms); answers[r.canon] = (answers[r.canon] || 0) + 1; }
   times.sort((a, b) => a - b);
-  const v = {players: results.length, times, answers};
+  const end = endOf(day), v = {players: results.length, times, answers, rate: results.filter(r => r.created < end).map(r => ({solved: r.solved, time_ms: r.time_ms}))};
   dayCache.set(day, {at: Date.now(), v});
   if (dayCache.size > 4) dayCache.delete(dayCache.keys().next().value);
   return v;
@@ -78,9 +103,9 @@ async function stats(db, day, device) {
     db.prepare('SELECT solved, time_ms, canon FROM results WHERE day = ? AND device IN (' + qs(mine) + ') ORDER BY solved DESC, created LIMIT 1').bind(day, ...mine).first(),
   ]);
   // a fresh result can miss the briefly cached day totals: count it in so your own bar isn't empty
-  if (me && me.solved && !t.times.includes(me.time_ms)) t = {...t, players: t.players + 1, times: [...t.times, me.time_ms].sort((a, b) => a - b)};
+  if (me && me.solved && !t.times.includes(me.time_ms)) t = {...t, players: t.players + 1, times: [...t.times, me.time_ms].sort((a, b) => a - b), rate: [...t.rate, me]};
   const solvers = t.times.length;
-  const out = {day, players: t.players, solved: solvers, solveRate: t.players ? Math.round(100 * solvers / t.players) : null, histogram: histogram(t.times, me && me.solved ? me.time_ms : null)};
+  const out = {day, stars: starsOf(t.rate), rateMin: RATE_MIN, players: t.players, solved: solvers, solveRate: t.players ? Math.round(100 * solvers / t.players) : null, histogram: histogram(t.times, me && me.solved ? me.time_ms : null)};
   if (me && me.solved) {
     const slower = solvers - upperBound(t.times, me.time_ms);
     out.fasterThan = solvers > 1 ? Math.round(100 * slower / (solvers - 1)) : null;
@@ -316,6 +341,7 @@ export default {
         if (!DAY_RE.test(day) || !DEVICE_RE.test(device)) return json(req, {error: 'bad request'}, 400);
         return json(req, await stats(env.DB, day, device));
       }
+      if (req.method === 'GET' && url.pathname === '/ratings') return json(req, {ratings: await ratings(env.DB)});
       if (req.method === 'POST' && url.pathname === '/extra') return await extra(req, env);
       if (req.method === 'GET' && url.pathname === '/found') return await found(req, env, url);
       if (req.method === 'POST' && url.pathname === '/play') return await play(req, env);

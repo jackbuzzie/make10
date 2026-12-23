@@ -402,7 +402,7 @@ if (typeof document !== 'undefined') (function () {
     const list = $('archiveList'), last = dayNumber(S.today) - 1;
     const arch = store.get('archive', {}), daily = dailyAll(), cached = store.get(DKEY, {});
     list.innerHTML = last < 0 ? '<p class="arch-empty">Past puzzles show up here.</p>' : '';
-    const todo = [];
+    const todo = [], starEls = {};
     for (let n = last; n >= 0; n--) {
       const d = dateOf(n), rec = arch[d] || daily[d];
       const res = !rec ? '' : rec.solved ? fmtTime(levelsOf(rec)[0].time) : 'gave up';
@@ -412,10 +412,14 @@ if (typeof document !== 'undefined') (function () {
         + '<span class="arch-diff">' + (SHOW_DIFF && cached[d] != null ? cached[d] + '%' : '') + '</span>'
         + '<span class="arch-res' + (rec ? rec.solved ? ' ok' : ' no' : '') + '">' + res + '</span>';
       b.addEventListener('click', () => { S.day = d; showDaily(); scrollTo(0, 0); });
-      list.appendChild(b);
+      list.appendChild(b); starEls[d] = b.querySelector('.arch-diff');
       if (SHOW_DIFF && cached[d] == null) todo.push([d, b.querySelector('.arch-diff')]);
     }
     list.classList.remove('hidden-el');
+    // stars: the ones seen last time straight away, then the latest
+    const showStars = (r, all) => { for (const d in starEls) if (r[d]) starEls[d].innerHTML = starsHtml(r[d]); else if (all) starEls[d].textContent = 'Not rated'; };
+    showStars(store.get('ratings', {}));
+    fetch(API + '/ratings').then(r => r.ok ? r.json() : null).then(j => { if (j && j.ratings) { store.set('ratings', j.ratings); showStars(j.ratings, true); } }).catch(() => {});
     // fill in uncached difficulties a few at a time so the list shows straight away
     (function fill() {
       if (!todo.length || list.classList.contains('hidden-el')) return;
@@ -666,17 +670,26 @@ if (typeof document !== 'undefined') (function () {
         return r.ok ? j : null;
       }));
   }
+  // difficulty: 1-5 stars from how long people took (worked out by the server), on finished puzzles and in the archive
+  const starsHtml = n => '<span class="stars" role="img" aria-label="' + n + ' out of 5 stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(5 - n) + '</i></span>';
+  function renderStars(st) {
+    const el = $('resStars'), n = st && st.stars;
+    el.classList.toggle('hidden-el', !st || !st.rateMin);
+    if (st && st.rateMin) el.innerHTML = 'Difficulty ' + (n ? starsHtml(n) : S.day < S.today ? '| not rated' : '| rated after ' + st.rateMin + ' players (' + st.players + ' so far)');
+  }
   function loadCommunity(rec) {
     const day = S.day, tab = S.tab, box = $('community');
+    if (starsDay !== day) { starsDay = day; renderStars(null); }
     if (tab !== 'archive' && !rec.sent && !rec.raw && rec.solved) { box.classList.add('hidden-el'); return; } // finished before stats existed
     // sent before 2 Dec 2026 counts; from then, only sent: 2 (a bug dropped answers from 00:52 to 09:10 that day, so resend those)
     const sent = rec.sent === 2 || (rec.sent && day < '2026-12-02');
     const req = sent || tab === 'archive' // archive: the day's numbers (closed days don't take new results)
       ? fetch(API + '/stats?day=' + day + '&device=' + deviceId()).then(r => r.ok ? r.json() : null)
       : sendResult(day, rec);
-    req.then(st => { if (st && S.day === day && S.tab === tab) renderCommunity(st, rec); else box.classList.add('hidden-el'); })
+    req.then(st => { if (S.day !== day || S.tab !== tab) return; renderStars(st); if (st) renderCommunity(st, rec); else box.classList.add('hidden-el'); })
        .catch(() => box.classList.add('hidden-el'));
   }
+  let starsDay = null;
   const MIN_PLAYERS = 5; // too few players and the numbers mean nothing
   function renderCommunity(st, rec) {
     const box = $('community');
@@ -869,30 +882,30 @@ if (typeof document !== 'undefined') (function () {
     if (!more) { box.classList.add('hidden-el'); return; }
     const f = foundNow[S.day + rec.raw], seen = f && f.keys ? new Set(f.keys) : null;
     const nobody = seen ? all.filter(k => !seen.has(k)).length : 0;
-    // tap: found / total on each setting that has answers, strictest first. Each answer counts once, on the
-    // strictest setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced)
     const covered = sr.filter(r => r.ks.some(k => mine.has(k))).length;
-    const ROWS_ON = true; // the per-setting table (it was off while × 1 answers didn't match the list)
-    const rows = ROWS_ON && S.ansLeftOpen ? '<div class="ans-sets">' + sr.map(r => '<div><span>' + label(r.c) + '</span><b>' + r.ks.filter(k => mine.has(k)).length + ' of ' + r.ks.length + '</b></div>').join('') + '</div>' : '';
     box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
-      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + (!ROWS_ON || S.ansLeftOpen ? '' : ' | ' + TAP + ' for more') + '</div>' +
-      (sr.length > 1 && covered < sr.length ? '<div class="sub">🎛️ <b>' + covered + '</b> of ' + sr.length + ' settings</div>' : '') + rows;
+      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + '</div>' +
+      (sr.length > 1 && covered < sr.length ? '<div class="sub">🎛️ <b>' + covered + '</b> of ' + sr.length + ' settings</div>' : '');
     box.classList.remove('hidden-el');
   }
   // the settings that have answers of their own, strictest first: each answer counts once, on the strictest
   // setting it works on (an Easy | Simple answer isn't counted again under Join or Advanced). 🎛️ = one from each
-  // An answer of yours the list doesn't have (it only keeps one way of making each part) is added to the
-  // setting it was found on, so it always counts as found. mine: answer key -> {c: its setting}
+  // An answer of yours counts on the setting you found it on when the list doesn't have it, or only has it written
+  // for a looser one (−(0!^6) + 8 + 3 is Hard; the list has 8 + 3 − 0!^6, Easy). mine: answer key -> {c: its setting}
   function settingRows(digits = S.digits, mine = null) {
     const sets = [], placed = new Set();
     for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
     sets.sort((a, b) => rank(b) - rank(a));
     const rows = sets.map(c => { const ks = [...keysOn(c, digits)].filter(k => !placed.has(k)); ks.forEach(k => placed.add(k)); return {c, ks}; });
-    if (mine) for (const [k, {c}] of mine) if (!placed.has(k)) { placed.add(k); const r = rows.find(r => label(r.c) === label(c)); if (r) r.ks.push(k); }
+    if (mine) for (const [k, {c}] of mine) {
+      const r = rows.find(r => label(r.c) === label(c)), at = rows.find(r => r.ks.includes(k));
+      if (!r || (at && rank(at.c) >= rank(c))) continue;
+      if (at) at.ks = at.ks.filter(x => x !== k);
+      r.ks.push(k);
+    }
     return rows.filter(r => r.ks.length);
   }
   const myAnswers = () => { const rec = dailyRecord(); return rec && rec.solved ? dayAnswers([rec], S.day) : null; };
-  $('ansLeft').addEventListener('click', () => { S.ansLeftOpen = !S.ansLeftOpen; renderAnsLeft(); });
   // how many found the answer on show; 🦄 when it's unique (same rule as the badge)
   function setFound(f) {
     const badge = (e, t) => '<span class="tile-badge" role="img" title="' + t + '" aria-label="' + t + '">' + e + '</span>';
@@ -1116,6 +1129,7 @@ if (typeof document !== 'undefined') (function () {
       levelsOf(r).forEach((l, i) => answersOf(l, r).forEach((a, k) => {
         const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && r.raw) || textToRaw(a, digits), key = raw && canonKey(raw, digits);
         if (key && !out.has(key)) out.set(key, {raw, c: cfg(l), digits});
+        else if (key && rank(cfg(l)) > rank(out.get(key).c)) out.get(key).c = cfg(l); // found again on a stricter setting: counts there
       })); });
     return out;
   }
@@ -1742,9 +1756,9 @@ if (typeof document !== 'undefined') (function () {
   // badges: recheck once (answer keys changed), and any stale day; then catch up with your other devices
   (function () {
     const data = localData(), played = [...new Set([...Object.keys(data.daily3 || {}), ...Object.keys(data.archive || {})])];
-    const days = store.get('badgesV', 1) < 7 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing; 7: × 1, ÷ 1 and ^ 1 answers merge
+    const days = store.get('badgesV', 1) < 8 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing; 7: × 1, ÷ 1 and ^ 1 answers merge; 8: answers with a leading minus count on the setting they were found on
     (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
-      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 7);
+      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 8);
         if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
       if (syncCode()) syncNow();
     });
