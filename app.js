@@ -874,18 +874,13 @@ if (typeof document !== 'undefined') (function () {
   function showFound(day, raw) {
     foundShare(day, raw).then(f => { if (f && f.solvers && S.day === day && shownRaw(dailyRecord()) === raw) setFound(f); });
   }
-  // under Play again: how many answers you haven't found (any setting), and how many nobody has found yet today
+  // under Play again: how many answers you haven't found (any setting)
   function renderAnsLeft() {
     const box = $('ansLeft'), rec = dailyRecord(), mine = foundKeys();
     if (!rec || !rec.solved || !mine) { box.classList.add('hidden-el'); return; }
     const sr = settingRows(S.digits, myAnswers()), all = sr.flatMap(r => r.ks), more = all.filter(k => !mine.has(k)).length;
     if (!more) { box.classList.add('hidden-el'); return; }
-    const f = foundNow[S.day + rec.raw], seen = f && f.keys ? new Set(f.keys) : null;
-    const nobody = seen ? all.filter(k => !seen.has(k)).length : 0;
-    const covered = sr.filter(r => r.ks.some(k => mine.has(k))).length;
-    box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find' + (nobody ? ', <b>' + nobody + '</b> nobody has found yet' : '') +
-      '<div class="sub">' + (nobody ? 'Find one first for a 🦄 or 🥇 badge' : 'Find them all for 💯') + '</div>' +
-      (sr.length > 1 && covered < sr.length ? '<div class="sub">🎛️ <b>' + covered + '</b> of ' + sr.length + ' settings</div>' : '');
+    box.innerHTML = '<b>' + more + ' more answer' + (more === 1 ? '' : 's') + '</b> to find<div class="sub">Find them all for 💯</div>';
     box.classList.remove('hidden-el');
   }
   // the settings that have answers of their own, strictest first: each answer counts once, on the strictest
@@ -931,7 +926,7 @@ if (typeof document !== 'undefined') (function () {
     const rec = S.day === day ? dailyRecord() : null, lv = rec && rec.solved ? levelsOf(rec) : [];
     const c = lv.find((l, i) => (l.raws || (i === 0 ? [rec.raw] : [])).includes(raw)) || lv[0];
     if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId() + (c ? '&diff=' + c.diff + '&ops=' + c.ops + '&join=' + c.join : '')).then(r => r.ok ? r.json() : null).catch(() => null)
-      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; setTimeout(renderAnsLeft); if (S.day === day && !$('sharePreview').classList.contains('hidden-el')) $('sharePreview').textContent = shareText(); if (S.day === day && igCache) prepIg(); } return f; });
+      .then(f => { if (!f) delete foundCache[k]; else { foundNow[k] = f; setTimeout(renderAnsLeft); if (S.day === day && !$('dailyResult').classList.contains('hidden-el')) renderMarks(); if (S.day === day && igCache) prepIg(); } return f; });
     return foundCache[k];
   }
   function answersOf(l, rec) { return (l.answers || [l.answer || rec.answer]).filter(Boolean); }
@@ -964,6 +959,25 @@ if (typeof document !== 'undefined') (function () {
     return Math.max(0, es.findIndex(e => e.li === li && e.k === k));
   }
   const setEmoji = c => (c.diff === 'hard' ? '➡️' : '🔀') + (c.ops === 'advanced' ? '🧮' : '➕') + (c.join === 'on' ? '🔗' : '');
+  // the badges an answer earned, for its chip
+  function chipBadges(e, rec) {
+    const bd = store.get('badges', {})[S.day] || {};
+    const as = answersOf(e.l, rec), raw = (e.l.raws && e.l.raws[e.k]) || (e.li === 0 && e.k === 0 && rec.raw) || textToRaw(as[e.k] || ''), key = raw && canonKey(raw);
+    const setB = e.k === 0 ? [['setFirst', '🐣'], ['fast', '⚡']].filter(([b]) => badgeList(bd, b).includes(label(e.l))).map(([, x]) => x).join('') : ''; // per setting: on its first answer
+    return setB + [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, x]) => x).join('');
+  }
+  // badges on the result card: each answer's on its chip, the day's (💯, else 🎛️) beside 'you made10'.
+  // One answer has no chips: 🎩 goes beside the answer (the rest are beside the numbers)
+  function renderMarks() {
+    shareText(); // works out the badges and saves them
+    const rec = dailyRecord(); if (!rec || !rec.solved) return;
+    const bd = store.get('badges', {})[S.day] || {}, mark = (e, t) => '<span class="res-mark" role="img" title="' + t + '" aria-label="' + t + '">' + e + '</span>';
+    $('resTitle').innerHTML = 'you made10' + (bd.all ? mark('💯', 'Found them all') : bd.every ? mark('🎛️', 'Every setting') : '');
+    const es = answerEntries(rec), st = $('ansStrip');
+    if (es.length > 1) { if (st) es.forEach((e, n) => { const c = st.children[n], b = chipBadges(e, rec); if (c) c.querySelector('.cb').textContent = b ? ' ' + b : ''; }); return; }
+    const old = $('resSolution').querySelector('.res-mark'); if (old) old.remove();
+    if (chipBadges(es[0], rec).includes('🎩')) $('resSolution').insertAdjacentHTML('beforeend', mark('🎩', 'Fancy answer'));
+  }
   function showResult(rec) {
     setTimeout(renderAnsLeft);
     $('dailyStart').classList.add('hidden-el'); // e.g. a result arriving from Sync while Start is on show
@@ -980,18 +994,12 @@ if (typeof document !== 'undefined') (function () {
       const all = answersOf(pick, rec), n = all.length, i = Math.min(S.ansIdx || 0, n - 1), ans = all[i];
       // the highlighted time is when the answer on show was found (answers saved before times were kept show the first time)
       const tOf = l => l === pick ? shownTime(rec) : l.time;
-      const bd = store.get('badges', {})[S.day] || {};
       // more than one answer: a row of chips, one per answer in the order found (swipe it), the one on show highlighted
       const es = answerEntries(rec), ci = curEntry(rec, es);
-      const chipBadges = e => {
-        const as = answersOf(e.l, rec), raw = (e.l.raws && e.l.raws[e.k]) || (e.li === 0 && e.k === 0 && rec.raw) || textToRaw(as[e.k] || ''), key = raw && canonKey(raw);
-        const setB = e.k === 0 ? [['setFirst', '🐣'], ['fast', '⚡']].filter(([b]) => badgeList(bd, b).includes(label(e.l))).map(([, x]) => x).join('') : ''; // per setting: on its first answer
-        return setB + [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, x]) => x).join('');
-      };
       const was = $('ansStrip') ? $('ansStrip').scrollLeft : null; // keep the strip where it was
       $('resSub').innerHTML = es.length > 1
-        ? 'Carriage <b>' + S.digits.join(' ') + '</b><div class="ans-strip" id="ansStrip">' + es.map((e, n) => { const b = chipBadges(e);
-            return '<button type="button" class="ans-chip' + (n === ci ? ' on' : '') + '" data-lv="' + e.li + '" data-k="' + e.k + '" title="' + label(e.l) + '">' + setEmoji(e.l) + ' <b>' + fmtTime(e.t) + '</b>' + (b ? ' ' + b : '') + '</button>'; }).join('') + '</div>'
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b><div class="ans-strip" id="ansStrip">' + es.map((e, n) =>
+            '<button type="button" class="ans-chip' + (n === ci ? ' on' : '') + '" data-lv="' + e.li + '" data-k="' + e.k + '" title="' + label(e.l) + '">' + setEmoji(e.l) + ' <b>' + fmtTime(e.t) + '</b><span class="cb"></span></button>').join('') + '</div>'
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(tOf(pick)) + '</b> | ' + modeTxt;
       // then scroll only if the chip on show is out of view (none on the first showing's left edge)
       if (es.length > 1) { const st = $('ansStrip'); if (st && was != null) st.scrollLeft = was;
@@ -1010,7 +1018,7 @@ if (typeof document !== 'undefined') (function () {
       let ans = []; for (const t of tries) { ans = allAnswers(S.digits, modeOf(t), t.diff === 'hard'); if (ans.length) break; }
       S.gaveUpAnswers = ans; S.gaveUpIdx = 0; showGaveUpAnswer();
     }
-    $('sharePreview').textContent = shareText(); $('sharePreview').classList.remove('hidden-el');
+    renderMarks();
     loadCommunity(rec);
   }
   function streaks(all) {
@@ -1413,7 +1421,6 @@ if (typeof document !== 'undefined') (function () {
   function openSheet() { if (!shareText()) return; $('shareSheet').classList.add('show'); renderSheet(); if (window.gcEvent) gcEvent('Share'); }
   function closeSheet() { $('shareSheet').classList.remove('show'); }
   $('shareBtn').addEventListener('click', openSheet);
-  $('copyBtn').addEventListener('click', () => { if (window.gcEvent) gcEvent('Copy'); copyResult(); });
   $('sheetClose').addEventListener('click', closeSheet);
   $('shareSheet').addEventListener('click', e => { if (e.target === $('shareSheet')) closeSheet(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('shareSheet').classList.contains('show')) closeSheet(); });
