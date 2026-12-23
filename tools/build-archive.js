@@ -23,21 +23,20 @@ const page = (title, desc, url, body) => `<!DOCTYPE html>
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE}/previews/make10.png?v=2">
+<meta property="og:image" content="${SITE}/previews/make10.png?v=3">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icons/make10.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/make10-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/icons/make10-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="/icons/make10.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fonts/barlow.css">
 <style>
 :root{--bg:#f8f9fa;--text:#1a1a1a;--muted:#6c757d;--line:rgba(0,0,0,.08);--accent:#F99D1C;--on:#fff;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#191919;--text:#ebebeb;--muted:#9b9b9b;--line:rgba(255,255,255,.08);--on:#191919;color-scheme:dark}}
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
+body{font-family:Barlow,sans-serif;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
 main{max-width:460px;margin:0 auto;padding:56px 20px}
-h1{font-size:2rem;font-weight:800;letter-spacing:-.03em}
+h1{font-size:2rem;font-weight:800;letter-spacing:-.01em}
 h1 a{color:inherit;text-decoration:none}
 p{color:var(--muted);margin:6px 0 28px}
 .btn{display:inline-block;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none;border-radius:10px;padding:11px 22px}
