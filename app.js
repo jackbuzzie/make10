@@ -1511,27 +1511,31 @@ if (typeof document !== 'undefined') (function () {
     if (S.tab === 'unlimited') $('timer').textContent = String(S.sessSolved);
   }
   $('skipBtn').addEventListener('click', () => { if (!S.revealed && !S.solvedU) S.sessStreak = 0; renderUnlimitedStats(); newUnlimited(); });
+  // every setting's answers, each once on the strictest setting it works on (strictest first), less the ones you've found
+  function answersLeft() {
+    const seen = new Set(S.foundU || []), out = [];
+    [...ALL_SETTINGS].sort((a, b) => rank(b) - rank(a)).forEach(c => allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999).forEach(a => {
+      const r = textToRaw(prettyExpr(a)), k = (r && canonKey(r)) || a; if (!seen.has(k)) { seen.add(k); out.push({a, c}); }
+    }));
+    return out;
+  }
   // each tap shows the next distinct answer
   $('revealBtn').addEventListener('click', () => {
     if (!S.revealed) {
-      // every setting's answers, each once on the strictest setting it works on (strictest first)
-      const sets = [], seen = new Set(); S.answers = [];
-      for (const diff of ['hard', 'easy']) for (const ops of ['simple', 'advanced']) for (const join of ['off', 'on']) sets.push({diff, ops, join});
-      sets.sort((a, b) => rank(b) - rank(a)).forEach(c => allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999).forEach(a => {
-        const r = textToRaw(prettyExpr(a)), k = (r && canonKey(r)) || a; if (!seen.has(k)) { seen.add(k); S.answers.push({a, c}); }
-      }));
+      S.answers = answersLeft();
+      if (S.solvedU && !S.answers.length) { toast('💯 You found them all'); return; } // nothing left to show: leave your answer up
       S.ansIdx = 0;
       if (!S.solvedU) { uLog('revealed'); S.sessStreak = 0; } // after solving, seeing other answers costs nothing
       S.revealed = true; S.active = false; renderUnlimitedStats(); renderExpr();
-    } else if (S.answers.length) S.ansIdx = (S.ansIdx + 1) % S.answers.length;
+    } else if (S.answers.length) { S.ansIdx = (S.ansIdx + 1) % S.answers.length; if (!S.ansIdx) toast("That's all of them"); }
     const n = S.answers.length;
     if (!n) { feedback('No answer with these settings.', 'info'); return; }
     // shown where the sum is typed, so there's no gap above it
     feedback(''); $('exprBox').classList.remove('bad');
     const cur = S.answers[S.ansIdx];
     $('expr').innerHTML = richExpr(prettyExpr(cur.a) + ' = 10');
-    const p = $('preview'); p.className = 'preview'; p.textContent = (n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n + ' | ' : '') + label(cur.c);
-    $('revealBtn').textContent = n > 1 ? 'Another answer' : 'Show answer';
+    const p = $('preview'); p.className = 'preview'; p.textContent = (S.solvedU ? (n > 1 ? (S.ansIdx + 1) + ' of ' + n : '1') + ' you missed | ' : n > 1 ? 'Answer ' + (S.ansIdx + 1) + ' of ' + n + ' | ' : '') + label(cur.c);
+    $('revealBtn').textContent = n > 1 || S.solvedU ? 'Another answer' : 'Show answer';
   });
 
   // win
@@ -1561,7 +1565,7 @@ if (typeof document !== 'undefined') (function () {
       const key = canonKey(rawAnswer()) || rawAnswer();
       if (S.solvedU) { // another answer for the same carriage: Solved only counts the carriage once
         if (S.foundU.has(key)) feedback('Same answer, reordered.', 'info');
-        else { S.foundU.add(key); feedback(''); toast(S.foundU.size + ' answers'); }
+        else { S.foundU.add(key); feedback(''); toast(answersLeft().length ? S.foundU.size + ' answers' : '💯 You found them all'); }
       } else {
         uLog('solved', rawAnswer());
         { const m = uSolvedBy(), me = deviceId(); m[me]++; store.set('uSolvedBy', m); store.set('uSolved', m[me]); }
@@ -1570,6 +1574,7 @@ if (typeof document !== 'undefined') (function () {
         renderUnlimitedStats();
         feedback('');
         S.solvedU = true; S.foundU = new Set([key]); $('skipBtn').textContent = 'Next'; $('revealBtn').textContent = 'Another answer'; // Next or Enter moves on
+        if (!answersLeft().length) toast('💯 You found them all');
       }
       // then keep editing: backspace or clear for another answer (Enter on the solved sum is Next)
       S.justSolved = JSON.stringify(S.tokens);

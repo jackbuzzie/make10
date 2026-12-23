@@ -95,9 +95,8 @@ function allAnswers(ds, mode, hard, max = 12) {
   const seen = new Set(), out = [];
   for (const s of raw.sort((a, b) => a.length - b.length)) {
     const shape = answerShape(s); if (!shape) continue; // not a real answer (see answerShape)
-    const key = [...s].sort().join('');
-    if (seen.has(key) || seen.has(shape)) continue;
-    seen.add(key); seen.add(shape); out.push(s);
+    if (seen.has(shape)) continue; // by shape, not characters: (67 − 7) ÷ 6 and (76 − 6) ÷ 7 are two answers
+    seen.add(shape); out.push(s);
     if (out.length >= max) break;
   }
   return out;
