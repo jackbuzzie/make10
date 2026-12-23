@@ -166,7 +166,7 @@ main{width:100%;max-width:460px;padding:10px 16px 40px;display:flex;flex-directi
 .stat-num{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;}
 .stat-label{font-size:.75rem;color:var(--muted);font-weight:500;margin-top:2px;}
 .stats.badges{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:center;row-gap:4px;}
-.stats.badges>[data-b]{flex:0 0 calc(25% - 3px);} /* 4 a row, a short last row centred */
+.stats.badges>[data-b]{flex:0 0 calc(33.3% - 3px);} /* 3 a row */
 .stats.badges .stat-num{font-size:1.15rem;}
 .start-streak{margin:-4px 0 16px;font-weight:700;font-size:1rem;text-align:center;}
 .start-streak span{color:var(--muted);font-weight:500;}
@@ -293,7 +293,7 @@ main{width:100%;max-width:460px;padding:10px 16px 40px;display:flex;flex-directi
 .only-note b,.stat-num sup.star{color:var(--accent);font-weight:700;}
 .stat-num sup.star{font-size:.6em;margin-left:1px;}
 .community .stat-num{white-space:nowrap;}
-.tile-badge{font-size:.72em;margin-left:4px;vertical-align:.08em;} /* 🥇 ⚡ 🐣 beside a result card number */
+.tile-badge{font-size:.72em;margin-left:4px;vertical-align:.08em;} /* 🥇 ⚡ beside a result card number */
 /* difficulty stars */
 .res-stars{font-size:.92rem;color:var(--muted);margin-top:2px;}
 .stars{color:var(--accent);letter-spacing:1px;white-space:nowrap;}

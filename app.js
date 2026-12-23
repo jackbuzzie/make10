@@ -905,14 +905,11 @@ if (typeof document !== 'undefined') (function () {
   function setFound(f) {
     const badge = (e, t) => '<span class="tile-badge" role="img" title="' + t + '" aria-label="' + t + '">' + e + '</span>';
     const uniq = !!(f && f.found === 1 && f.solvers >= MIN_PLAYERS && f.top != null && f.top >= 2);
-    // 🥇 unless 🐣 replaces it (the answer that made you first on its setting), as in the share text
-    const rec = dailyRecord(), lv = rec && rec.solved ? levelsOf(rec) : [], sr = rec && rec.solved ? shownRaw(rec) : null;
-    const lvOf = lv.find((l, i) => (l.raws || (i === 0 ? [rec.raw] : [])).includes(sr)), opener = lvOf && ((lvOf.raws && lvOf.raws[0]) || rec.raw);
-    const chick = !!(f && f.setFirst) && sr === opener, medal = !uniq && !!(f && f.first) && !chick;
+    const medal = !uniq && !!(f && f.first);
     // only you so far but not a 🦄 (yet): 1* and why underneath
     const star = !!f && f.found === 1 && !uniq && f.solvers != null;
     $('cRareNum').innerHTML = !f || f.found == null ? '–' : (uniq ? '🦄' : f.found.toLocaleString() + (star ? '<sup class="star">*</sup>' : '')) +
-      (chick ? badge('🐣', 'First on this setting') : medal ? badge('🥇', 'First to this answer') : '');
+      (medal ? badge('🥇', 'First to this answer') : '');
     $('cRareLbl').textContent = uniq ? 'Unique answer' : 'Found this answer';
     $('cOnlyNote').classList.toggle('hidden-el', !star);
     if (star) $('cOnlyNote').innerHTML = '<b>*</b> 🦄 needs ' + (f.solvers < MIN_PLAYERS ? MIN_PLAYERS + ' solvers (' + f.solvers + ' so far)' : 'two to share an answer');
@@ -922,7 +919,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function foundShare(day, raw) {
     const k = day + raw;
-    // the setting it was found on (🐣 and ⚡ are per setting)
+    // the setting it was found on (⚡ is per setting)
     const rec = S.day === day ? dailyRecord() : null, lv = rec && rec.solved ? levelsOf(rec) : [];
     const c = lv.find((l, i) => (l.raws || (i === 0 ? [rec.raw] : [])).includes(raw)) || lv[0];
     if (!foundCache[k]) foundCache[k] = fetch(API + '/found?day=' + day + '&answer=' + encodeURIComponent(raw) + '&device=' + deviceId() + (c ? '&diff=' + c.diff + '&ops=' + c.ops + '&join=' + c.join : '')).then(r => r.ok ? r.json() : null).catch(() => null)
@@ -963,7 +960,7 @@ if (typeof document !== 'undefined') (function () {
   function chipBadges(e, rec) {
     const bd = store.get('badges', {})[S.day] || {};
     const as = answersOf(e.l, rec), raw = (e.l.raws && e.l.raws[e.k]) || (e.li === 0 && e.k === 0 && rec.raw) || textToRaw(as[e.k] || ''), key = raw && canonKey(raw);
-    const setB = e.k === 0 ? [['setFirst', '🐣'], ['fast', '⚡']].filter(([b]) => badgeList(bd, b).includes(label(e.l))).map(([, x]) => x).join('') : ''; // per setting: on its first answer
+    const setB = e.k === 0 ? badgeList(bd, 'fast').includes(label(e.l)) ? '⚡' : '' : ''; // per setting: on its first answer
     return setB + [['unique', '🦄'], ['first', '🥇'], ['fancy', '🎩']].filter(([b]) => key && badgeList(bd, b).includes(key)).map(([, x]) => x).join('');
   }
   // badges on the result card: each answer's on its chip, the day's (💯, else 🎛️) beside 'you made10'.
@@ -1037,7 +1034,7 @@ if (typeof document !== 'undefined') (function () {
     set('best', times.length ? fmtTime(Math.min(...times)) : '–');
     // badges: how many times each was earned (dailies and archive, on this device); two unique answers in a day count as two
     const b = Object.values(store.get('badges', {}));
-    ['unique', 'first', 'setFirst', 'fast', 'every', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeList(d, k).length, 0)));
+    ['unique', 'first', 'fast', 'every', 'fancy', 'all'].forEach(k => set('b-' + k, b.reduce((n, d) => n + badgeList(d, k).length, 0)));
     // answers found on dailies: each different answer once per day (Play again included), sorted by what it actually uses:
     // Hard = digits in carriage order, Advanced = ^ √ !, Joining = two digits side by side
     let total = 0, days = 0, hard = 0, adv = 0, join = 0, solved = 0, sum = 0;
@@ -1069,7 +1066,6 @@ if (typeof document !== 'undefined') (function () {
   const BADGE_HOW = {
     unique: '🦄 <b>Unique</b>: nobody else found it that day',
     first: '🥇 <b>First</b>: the first to find an answer others found later',
-    setFirst: '🐣 <b>First solve</b>: the first to solve that day on your setting',
     fast: '⚡ <b>Fastest</b>: the fastest time that day on your setting',
     every: '🎛️ <b>Every setting</b>: an answer from each setting in the answer list',
     fancy: '🎩 <b>Fancy</b>: 3+ advanced operators, or 2 stacked',
@@ -1112,7 +1108,7 @@ if (typeof document !== 'undefined') (function () {
     if (k === 'every' && badgeList(d, 'all').length) return []; // 💯 includes 🎛️
     return k === 'unique' && Array.isArray(d.first) ? v.filter(x => !d.first.includes(x)) : v;
   }
-  // 🦄 🥇 🎩: one per answer (its key); 🐣 ⚡: one per setting (setId); 💯 🎛️: one per day
+  // 🦄 🥇 🎩: one per answer (its key); ⚡: one per setting (setId); 💯 🎛️: one per day
   function earnBadges(day, got, key, live, setId) {
     const all = store.get('badges', {}), d = all[day] || {};
     let changed = false;
@@ -1121,7 +1117,7 @@ if (typeof document !== 'undefined') (function () {
     if (live && !got.fast && Array.isArray(d.fast) && d.fast.includes(setId)) { d.fast = d.fast.filter(x => x !== setId); changed = true; }
     for (const k of Object.keys(got)) {
       if (!got[k]) continue;
-      const id = k === 'all' || k === 'every' ? k : k === 'setFirst' || k === 'fast' ? setId : key;
+      const id = k === 'all' || k === 'every' ? k : k === 'fast' ? setId : key;
       if (d[k] === 1) { d[k] = [id]; changed = true; continue; }
       const list = Array.isArray(d[k]) ? d[k] : [];
       if (!list.includes(id)) { d[k] = list.concat(id); changed = true; }
@@ -1146,7 +1142,7 @@ if (typeof document !== 'undefined') (function () {
     return Object.keys(data.badges || {}).filter(day => { const keys = dayAnswers(recsOf(data, day), day), d = data.badges[day];
       return ['unique', 'first', 'fancy'].some(k => Array.isArray(d[k]) && d[k].some(x => !keys.has(x))); });
   }
-  // every badge a day's answers have earned, worked out again (with the server for 🦄 🥇 🐣 ⚡). Also awards
+  // every badge a day's answers have earned, worked out again (with the server for 🦄 🥇 ⚡). Also awards
   // badges from before they existed, so it runs once for every day you've played
   function recheckBadges(data, days) { // resolves to the badges, rechecked where the server answered
     const badges = JSON.parse(JSON.stringify(data.badges || {}));
@@ -1157,11 +1153,9 @@ if (typeof document !== 'undefined') (function () {
         if (res.some(x => !x.f)) return false; // offline: next time
         const d = badges[day] = badges[day] || {}, uniq = [...new Set(res.map(x => label(x.c)))];
         d.unique = res.filter(({f}) => f.found === 1 && f.solvers >= MIN_PLAYERS && (f.top == null || f.top >= 2)).map(x => x.key);
-        // 🐣 replaces 🥇 on the answer that was your first on that setting
-        const opener = new Set(uniq.map(l => res.find(x => label(x.c) === l).key));
-        d.first = res.filter(x => x.f.first && !(x.f.setFirst && opener.has(x.key))).map(x => x.key);
+        d.first = res.filter(x => x.f.first).map(x => x.key);
         d.fancy = res.filter(x => isFancy(x.raw, ans.get(x.key).digits)).map(x => x.key);
-        d.setFirst = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFirst));
+        delete d.setFirst; // 🐣 is gone (Dec 2026): 🥇 covers being first
         d.fast = uniq.filter(l => res.some(x => label(x.c) === l && x.f.setFastest));
         // 💯 and 🎛️ from the answer list for that day's carriage
         const digits = res[0] && ans.get(res[0].key).digits, mine = new Set(ans.keys()), rows = settingRows(digits, ans), all = allAnswerKeys(digits);
@@ -1223,15 +1217,12 @@ if (typeof document !== 'undefined') (function () {
     // or 2 where one sits directly inside the other (3^√2, √(4!), 3!!)
     const fancy = !!sr && isFancy(sr);
     // first to solve, and fastest, on the setting it was found on (once 2+ have solved on it); an answer from every setting
-    const setFirst = !!(fd && fd.setFirst), fast = !!(fd && fd.setFastest);
-    // 🐣 replaces 🥇 when this answer was your first on its setting (the one that made you first there)
-    const opener = lv && lv.map((l, i) => label(l) === label(pick) && ((l.raws && l.raws[0]) || (i === 0 ? rec.raw : null))).find(Boolean);
-    const medal = !unique && !!(fd && fd.first) && !(setFirst && sr === opener);
+    const fast = !!(fd && fd.setFastest), medal = !unique && !!(fd && fd.first);
     const rows = lv ? settingRows(S.digits, myAnswers()) : [], mine = lv && foundKeys(), every = !!mine && rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)));
-    const badges = rec.solved ? [...(fancy ? ['🎩 Fancy answer'] : []), ...(setFirst ? ['🐣 First on this setting'] : []), ...(fast ? ['⚡ Fastest on this setting'] : []),
+    const badges = rec.solved ? [...(fancy ? ['🎩 Fancy answer'] : []), ...(fast ? ['⚡ Fastest on this setting'] : []),
       ...(unique ? ['🦄 Unique answer'] : medal ? ['🥇 First to this answer'] : []), ...(every && !(allFound && nth > 1) ? ['🎛️ Every setting'] : []),
       ...(allFound && nth > 1 ? ['💯 Found them all'] : nth > 1 ? ['🔍 Found ' + nth + ' answers'] : [])] : [];
-    if (rec.solved) earnBadges(S.day, {unique, first: medal, fancy, all: allFound && nth > 1, setFirst, fast, every}, (sr && canonKey(sr)) || sr || '?', !!fd, label(pick));
+    if (rec.solved) earnBadges(S.day, {unique, first: medal, fancy, all: allFound && nth > 1, fast, every}, (sr && canonKey(sr)) || sr || '?', !!fd, label(pick));
     lastShare = rec.solved ? {digits: S.digits.slice(), no: dayNumber(S.day), date: S.day, ms: shareMs, diff: top.diff, ops: top.ops, join: top.join,
       streak: S.tab === 'daily' ? streaks(dailyAll()).cur : 0,
       badges} : null;
@@ -1763,9 +1754,9 @@ if (typeof document !== 'undefined') (function () {
   // badges: recheck once (answer keys changed), and any stale day; then catch up with your other devices
   (function () {
     const data = localData(), played = [...new Set([...Object.keys(data.daily3 || {}), ...Object.keys(data.archive || {})])];
-    const days = store.get('badgesV', 1) < 8 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing; 7: × 1, ÷ 1 and ^ 1 answers merge; 8: answers with a leading minus count on the setting they were found on
+    const days = store.get('badgesV', 1) < 9 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing; 7: × 1, ÷ 1 and ^ 1 answers merge; 8: answers with a leading minus count on the setting they were found on; 9: 🐣 dropped, 🥇 back on those answers
     (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
-      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 8);
+      if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 9);
         if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
       if (syncCode()) syncNow();
     });
