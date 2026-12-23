@@ -299,3 +299,5 @@ main{width:100%;max-width:460px;padding:10px 16px 40px;display:flex;flex-directi
 .stars{color:var(--accent);letter-spacing:1px;white-space:nowrap;}
 .stars i{font-style:normal;color:var(--muted);opacity:.35;}
 .res-mark{margin-left:8px;letter-spacing:0;}
+/* ➕ is near-black on phones: white in dark mode */
+@media (prefers-color-scheme:dark){.plus{display:inline-block;filter:grayscale(1) invert(1) brightness(1.3);}}

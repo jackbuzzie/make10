@@ -958,7 +958,7 @@ if (typeof document !== 'undefined') (function () {
     const li = Math.min(S.shareLevel || 0, levelsOf(rec).length - 1), k = S.ansIdx || 0;
     return Math.max(0, es.findIndex(e => e.li === li && e.k === k));
   }
-  const setEmoji = c => (c.diff === 'hard' ? '➡️' : '🔀') + (c.ops === 'advanced' ? '🧮' : '➕') + (c.join === 'on' ? '🔗' : '');
+  const setEmoji = c => (c.diff === 'hard' ? '🥵' : '😌') + (c.ops === 'advanced' ? '❗' : '<span class="plus">➕</span>') + (c.join === 'on' ? '🔗' : '');
   // the badges an answer earned, for its chip
   function chipBadges(e, rec) {
     const bd = store.get('badges', {})[S.day] || {};
@@ -1240,8 +1240,8 @@ if (typeof document !== 'undefined') (function () {
       '🔟 make10 #' + dayNumber(S.day),
       ...(rec.solved ? ['⏱️ ' + shareTime(shareMs)] : []),
       ...(rec.solved ? [ // gave up: no settings
-        top.diff === 'hard' ? '➡️ Hard' : '🔀 Easy',
-        top.ops === 'advanced' ? '🧮 Advanced' : '➕ Simple',
+        top.diff === 'hard' ? '🥵 Hard' : '😌 Easy',
+        top.ops === 'advanced' ? '❗ Advanced' : '➕ Simple',
         ...(top.join === 'on' ? ['🔗 Join'] : []),
       ] : []),
       ...badges,
