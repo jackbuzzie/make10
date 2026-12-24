@@ -969,7 +969,7 @@ if (typeof document !== 'undefined') (function () {
     const es = answerEntries(rec), st = $('ansStrip');
     if (es.length > 1) { if (st) es.forEach((e, n) => { const c = st.children[n], b = chipBadges(e, rec); if (c) c.querySelector('.cb').textContent = b ? ' ' + b : ''; }); return; }
     const old = $('resSolution').querySelector('.res-mark'); if (old) old.remove();
-    if (chipBadges(es[0], rec).includes('🎩')) $('resSolution').insertAdjacentHTML('beforeend', mark('🎩', 'Fancy answer'));
+    if (es.length && chipBadges(es[0], rec).includes('🎩')) $('resSolution').insertAdjacentHTML('beforeend', mark('🎩', 'Fancy answer'));
   }
   function showResult(rec) {
     setTimeout(renderAnsLeft);
