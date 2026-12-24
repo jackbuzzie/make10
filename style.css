@@ -30,6 +30,7 @@ button{font-family:inherit;color:inherit;}
 header{width:100%;max-width:460px;display:grid;grid-template-columns:116px 1fr 116px;align-items:center;padding:calc(18px + env(safe-area-inset-top)) 16px 6px;}
 .hdr-side{display:flex;gap:2px;}
 .hdr-side.right{justify-content:flex-end;}
+.icon-btn.lbl{width:auto;padding:0 10px 0 4px;gap:2px;font-size:.85rem;font-weight:600;}
 .icon-btn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 .icon-btn{width:36px;height:36px;border-radius:10px;border:none;background:transparent;color:var(--muted);font-size:1.15rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;transition:background .2s,color .2s;}
 .icon-btn:hover{background:var(--key);color:var(--text);}
@@ -88,8 +89,14 @@ main{width:100%;max-width:460px;padding:8px 16px calc(12px + env(safe-area-inset
 .res-level:hover{background:var(--key-hover);}
 .res-level.on{background:var(--accent-soft);border-color:var(--accent);color:var(--text);}
 /* answers you've found, one chip each in the order found; the row scrolls sideways (fades at the right edge) */
-.ans-strip{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding:2px 24px 4px 0;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);}
+.ans-strip{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding:2px 24px 4px 0;scrollbar-width:none;}
 .ans-strip::-webkit-scrollbar{display:none;}
+.ans-wrap{position:relative;}
+.ans-nav{display:none;position:absolute;top:2px;bottom:4px;width:52px;border:none;color:var(--text);cursor:pointer;padding:0;align-items:center;}
+.ans-nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+.ans-nav.next{right:0;justify-content:flex-end;background:linear-gradient(90deg,transparent,var(--surface) 55%);}
+.ans-nav.prev{left:0;justify-content:flex-start;background:linear-gradient(270deg,transparent,var(--surface) 55%);}
+.more-r>.ans-nav.next,.more-l>.ans-nav.prev{display:flex;}
 .ans-chip{flex:none;border:1.5px solid transparent;border-radius:999px;background:var(--key);padding:6px 12px;font:inherit;font-size:.9rem;color:var(--muted);white-space:nowrap;cursor:pointer;}
 .ans-chip b{color:var(--text);}
 .ans-chip:hover{background:var(--key-hover);}

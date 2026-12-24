@@ -23,13 +23,13 @@ if (typeof document !== 'undefined') (function () {
   // Unlimited New: the hardest setting the carriage can be solved on
   function hardestStart(ds) {
     const order = ALL_SETTINGS.slice().sort((a, b) => rank(b) - rank(a) || DR[b.diff] - DR[a.diff] || OR[b.ops] - OR[a.ops]);
-    return order.find(c => solve(ds, modeOf(c), c.diff === 'hard')) || order[order.length - 1];
+    return order.find(c => canSolve(ds, c)) || order[order.length - 1];
   }
   // daily starts friendly: Easy | Simple if it works, otherwise the fewest extra tools (Joining before Advanced).
   // Keen players use Play again, and answers that fit a stricter setting count as it anyway.
   function dailyStart(ds) {
     const order = SETTING_COSTS.filter(c => c.diff === 'easy');
-    return order.find(c => solve(ds, modeOf(c), false)) || order[order.length - 1];
+    return order.find(c => canSolve(ds, c)) || order[order.length - 1];
   }
   const S = {
     tab: 'daily', ...cfg({diff: store.get('diff', 'hard'), ops: store.get('ops', 'simple'), join: store.get('join', 'off')}),
@@ -96,7 +96,9 @@ if (typeof document !== 'undefined') (function () {
   }
   function allowedNow(c) { return true; } // Play again: any setting
   // greys out a setting the carriage on screen can't be solved with (daily mid-run, unlimited)
-  function possible(c) { return !S.digits.length || !!solve(S.digits, modeOf(c), c.diff === 'hard'); }
+  const canCache = {};
+  function canSolve(d, c) { c = cfg(c); const k = ansKey(d, c); return k in canCache ? canCache[k] : (canCache[k] = !!solve(d, modeOf(c), c.diff === 'hard')); }
+  function possible(c) { return !S.digits.length || canSolve(S.digits, c); }
   // Play again: a setting is greyed out (with ✓) once you've found every answer it would add; turning something
   // off counts every answer still allowed. Answers count once however they're ordered (answer keys)
   const comboKeys = {};
@@ -433,6 +435,14 @@ if (typeof document !== 'undefined') (function () {
     if (c[d] == null) { c[d] = predictedDifficulty(dailyDigits(d)); store.set(DKEY, c); }
     return c[d];
   }
+  // on a past day, the header's back arrow goes to the archive list (and says so) instead of jackbuzzie.com
+  const inArchiveDay = () => S.tab === 'archive' && $('archiveList').classList.contains('hidden-el');
+  function renderBack() {
+    const on = inArchiveDay(), b = $('backBtn');
+    b.classList.toggle('lbl', on); $('backLbl').textContent = on ? 'Archive' : '';
+    b.title = on ? 'Back to the archive' : 'jackbuzzie.com'; b.setAttribute('aria-label', on ? 'Back to the archive' : 'Back to jackbuzzie.com');
+  }
+  $('backBtn').addEventListener('click', e => { if (inArchiveDay() && !e.ctrlKey && !e.metaKey) { e.preventDefault(); setTab('archive'); } });
   function showArchive() {
     stopTimer(); S.active = false; S.practice = false; S.base = null;
     ['dailyStart', 'dailyResult', 'board', 'settings', 'dailyBtns', 'unlimitedLine', 'unlimitedBtns'].forEach(id => $(id).classList.add('hidden-el'));
@@ -452,7 +462,7 @@ if (typeof document !== 'undefined') (function () {
       list.appendChild(b); starEls[d] = b.querySelector('.arch-diff');
       if (SHOW_DIFF && cached[d] == null) todo.push([d, b.querySelector('.arch-diff')]);
     }
-    list.classList.remove('hidden-el');
+    list.classList.remove('hidden-el'); renderBack();
     // stars: the ones seen last time straight away, then the latest
     const showStars = (r, all) => { for (const d in starEls) if (r[d]) starEls[d].innerHTML = starsHtml(r[d]); else if (all) starEls[d].textContent = 'Not rated'; };
     showStars(store.get('ratings', {}));
@@ -481,7 +491,7 @@ if (typeof document !== 'undefined') (function () {
     S.shareLevel = null;
     const arch = S.tab === 'archive';
     if (!arch) S.day = S.today;
-    $('archiveList').classList.add('hidden-el');
+    $('archiveList').classList.add('hidden-el'); renderBack();
     $('dailyResult').querySelectorAll('#resNext, .divider, :scope > .stats').forEach(e => e.classList.toggle('hidden-el', arch)); // streak stats are dailies only
     $('cRateLbl').textContent = arch ? 'Solved' : 'Solved today';
     S.digits = dailyDigits(S.day);
@@ -1012,6 +1022,13 @@ if (typeof document !== 'undefined') (function () {
     const old = $('resSolution').querySelector('.res-mark'); if (old) old.remove();
     if (es.length && chipBadges(es[0], rec).includes('🎩')) $('resSolution').insertAdjacentHTML('beforeend', mark('🎩', 'Fancy answer'));
   }
+  const CHEV = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+  // an arrow at whichever end of the answer chips has more to see
+  function chipArrows() {
+    const w = $('ansWrap'), st = $('ansStrip'); if (!w || !st) return;
+    w.classList.toggle('more-l', st.scrollLeft > 4); w.classList.toggle('more-r', st.scrollLeft + st.clientWidth < st.scrollWidth - 28); // 28: the strip's end padding
+  }
+  window.addEventListener('resize', chipArrows);
   function showResult(rec) {
     setTimeout(renderAnsLeft);
     $('dailyStart').classList.add('hidden-el'); // e.g. a result arriving from Sync while Start is on show
@@ -1032,15 +1049,16 @@ if (typeof document !== 'undefined') (function () {
       const es = answerEntries(rec), ci = curEntry(rec, es);
       const was = $('ansStrip') ? $('ansStrip').scrollLeft : null; // keep the strip where it was
       $('resSub').innerHTML = es.length > 1
-        ? 'Carriage <b>' + S.digits.join(' ') + '</b><div class="ans-strip" id="ansStrip">' + es.map((e, n) =>
-            '<button type="button" class="ans-chip' + (n === ci ? ' on' : '') + '" data-lv="' + e.li + '" data-k="' + e.k + '" title="' + label(e.l) + '">' + setEmoji(e.l) + ' <b>' + fmtTime(e.t) + '</b><span class="cb"></span></button>').join('') + '</div>'
+        ? 'Carriage <b>' + S.digits.join(' ') + '</b><div class="ans-wrap" id="ansWrap"><button type="button" class="ans-nav prev" aria-label="Earlier answers">' + CHEV('M15 5l-7 7 7 7') + '</button><div class="ans-strip" id="ansStrip">' + es.map((e, n) =>
+            '<button type="button" class="ans-chip' + (n === ci ? ' on' : '') + '" data-lv="' + e.li + '" data-k="' + e.k + '" title="' + label(e.l) + '">' + setEmoji(e.l) + ' <b>' + fmtTime(e.t) + '</b><span class="cb"></span></button>').join('') + '</div><button type="button" class="ans-nav next" aria-label="More answers">' + CHEV('M9 5l7 7-7 7') + '</button></div>'
         : 'Carriage <b>' + S.digits.join(' ') + '</b> in <b>' + fmtTime(tOf(pick)) + '</b> | ' + modeTxt;
       // then scroll only if the chip on show is out of view (none on the first showing's left edge)
       if (es.length > 1) { const st = $('ansStrip'); if (st && was != null) st.scrollLeft = was;
+        st.addEventListener('scroll', chipArrows, {passive: true}); chipArrows(); requestAnimationFrame(chipArrows);
         requestAnimationFrame(() => { const c = st && st.children[ci]; if (!c) return;
           const l = c.offsetLeft - st.offsetLeft, r = l + c.offsetWidth;
-          if (l < st.scrollLeft) st.scrollTo({left: Math.max(0, l - 8), behavior: 'smooth'});
-          else if (r > st.scrollLeft + st.clientWidth) st.scrollTo({left: r - st.clientWidth + 8, behavior: 'smooth'}); }); }
+          if (l < st.scrollLeft + (st.scrollLeft > 4 ? 40 : 0)) st.scrollTo({left: Math.max(0, l - 44), behavior: 'smooth'}); // clear of the arrows
+          else if (r > st.scrollLeft + st.clientWidth - 40) st.scrollTo({left: r - st.clientWidth + 44, behavior: 'smooth'}); }); }
       $('resSolution').classList.toggle('hidden-el', !ans); $('resSolution').classList.toggle('more', es.length > 1);
       if (ans) $('resSolution').innerHTML = (es.length > 1 ? '<div class="sol-count">Answer ' + (ci + 1) + ' of ' + es.length + ' | ' + TAP.toLowerCase() + ' for the next</div>' : '') + richExpr(ans + ' = 10');
     } else {
@@ -1293,6 +1311,7 @@ if (typeof document !== 'undefined') (function () {
     if (ok) toast('Copied'); else showShareBox(text); // couldn't copy: show a selectable box instead
   }
   $('resSub').addEventListener('click', e => {
+    const nav = e.target.closest('.ans-nav'); if (nav) { const st = $('ansStrip'); st.scrollBy({left: st.clientWidth * .7 * (nav.classList.contains('next') ? 1 : -1), behavior: 'smooth'}); return; }
     const b = e.target.closest('.ans-chip'); if (!b || b.classList.contains('on')) return; // the one on show: nothing to do
     const rec = dailyRecord(); if (!rec) return;
     S.shareLevel = +b.dataset.lv; S.ansIdx = +b.dataset.k; showResult(rec); reorderedNote(rec);
@@ -1521,7 +1540,7 @@ if (typeof document !== 'undefined') (function () {
     // any carriage that can be solved somehow; if your settings can't solve it, switch to the hardest that can
     let d; do { d = Array.from({length: 4}, () => Math.floor(unlimitedRnd() * 10)); } while (!solve(d, LOOSEST, false));
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
-    setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
+    setCfg(canSolve(d, chosen) ? chosen : hardestStart(d));
     S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.foundU = null; S.justSolved = null; S.hint = false; S.hintAt = null;
     S.start = Date.now(); S.tries = 0; uBegin(); warm(d, true);
     $('skipBtn').textContent = 'New';
@@ -1532,7 +1551,7 @@ if (typeof document !== 'undefined') (function () {
   function showUnlimitedDiff() { const p = SHOW_DIFF && predictedDifficulty(S.digits); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
   function showUnlimited() {
     stopTimer();
-    $('archiveList').classList.add('hidden-el');
+    $('archiveList').classList.add('hidden-el'); renderBack();
     $('timerLabel').textContent = 'Solved';
     document.querySelector('.timer-wrap').classList.add('hidden-el');
     $('timer').textContent = String(S.sessSolved);
@@ -1742,10 +1761,15 @@ if (typeof document !== 'undefined') (function () {
       SYNC_KEYS.forEach(k => { if (merged[k] != null) store.set(k, merged[k]); });
       S.sessStreak = store.get('uStreak', 0); renderUnlimitedStats();
       if (!S.active && merged.cfgAt) setCfg({diff: merged.diff || S.diff, ops: merged.ops || S.ops, join: merged.join || S.join});
-      if (JSON.stringify(merged) !== before) { renderStats(); renderOptions(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } }
+      if (JSON.stringify(merged) !== before) { renderStats(); renderOptions(); refreshResult(); }
       syncDevices = g.devices;
       return JSON.stringify(merged) === JSON.stringify(g.data || {}) ? null : syncCall({action: 'push', code, data: merged});
     }).catch(e => { if (e && e.error === 'not linked') store.set('sync', null); });
+  }
+  // a result arriving in the background: only where that day's card belongs, never under the archive list
+  function refreshResult() {
+    if (S.tab === 'unlimited' || S.active || pendingWin || !$('archiveList').classList.contains('hidden-el')) return;
+    const r = dailyRecord(); if (r) showResult(r);
   }
   let syncTimer = null, syncDevices = 0;
   function syncSoon() { if (!syncCode()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); }
@@ -1796,7 +1820,7 @@ if (typeof document !== 'undefined') (function () {
     const days = store.get('badgesV', 1) < 10 ? played : staleBadgeDays(data); // 3: the new badges, awarded for past days; 4: 🐣 replaces 🥇; 5: Sync'd devices count as one player; 6: 🎩 ignores moves that change nothing; 7: × 1, ÷ 1 and ^ 1 answers merge; 8: answers with a leading minus count on the setting they were found on; 9: 🐣 dropped, 🥇 back on those answers; 10: ⚡ dropped
     (days.length ? recheckBadges(data, days) : Promise.resolve(null)).then(b => {
       if (b) { const was = JSON.stringify(store.get('badges', {})); store.set('badges', b.badges); if (b.ok) store.set('badgesV', 10);
-        if (JSON.stringify(b.badges) !== was) { renderStats(); if (S.tab !== 'unlimited') { const r = dailyRecord(); if (r && !S.active) showResult(r); } } }
+        if (JSON.stringify(b.badges) !== was) { renderStats(); refreshResult(); } }
       if (syncCode()) syncNow();
     });
   })();
