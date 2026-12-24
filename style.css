@@ -325,3 +325,18 @@ main>.more-games{margin-top:0;}
   #dailyResult .ans-left{margin-top:9px;}
   #dailyResult .divider{margin:10px 0 9px;}
 }
+/* laptops (150% scaling leaves about 640px, less with a browser banner): everything fits without a scroll bar */
+@media (min-width:500px) and (max-height:700px){
+  header{padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:0;}
+  .tabs{padding-top:0;}
+  .top{padding-bottom:2px;}
+  main{gap:8px;padding-top:4px;padding-bottom:8px;}
+  #dailyResult{padding:16px 24px 10px;}
+  #dailyResult .solution{padding:7px 14px;margin-top:8px;}
+  #dailyResult .community{margin-top:8px;}
+  #dailyResult .curve{height:clamp(20px,5vh,36px);margin-top:6px;}
+  #dailyResult .row{margin-top:10px !important;}
+  #dailyResult .btn{height:38px;}
+  #dailyResult .ans-left{margin-top:7px;}
+  #dailyResult .divider{margin:8px 0 7px;}
+}

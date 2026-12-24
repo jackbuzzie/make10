@@ -53,6 +53,43 @@ if (typeof document !== 'undefined') (function () {
   const DR = {easy: 0, hard: 1}, OR = {advanced: 0, simple: 1}, JR = {on: 0, off: 1};
   const rank = c => DR[c.diff] + OR[c.ops] + JR[c.join];
   const ALL_SETTINGS = ['easy', 'hard'].flatMap(d => ['simple', 'advanced'].flatMap(o => ['on', 'off'].map(j => ({diff: d, ops: o, join: j}))));
+  // Every answer on a setting takes a while to work out (seconds on a slow device), so a background worker does it
+  // (warm) as soon as a carriage is on screen, and nothing on the page waits: anything needing the list runs in
+  // warm(digits).then(...). answersFor works it out on the spot if it isn't ready.
+  const ansCache = {}, ansKey = (d, c) => d.join('') + ' ' + c.diff + c.ops + c.join;
+  function answersFor(digits, c) { c = cfg(c); const k = ansKey(digits, c); return ansCache[k] || (ansCache[k] = allAnswers(digits, modeOf(c), c.diff === 'hard', 999)); }
+  const isWarm = d => ALL_SETTINGS.every(c => ansCache[ansKey(d, c)]);
+  const warmJobs = []; let warmWorker = null, warmBusy = null;
+  function warm(digits, passing) { // passing: an Unlimited carriage, dropped if you've moved on before its turn
+    const d = digits.slice(), k = d.join('');
+    if (isWarm(d)) return Promise.resolve();
+    if (passing) for (let i = warmJobs.length - 1; i >= 0; i--) if (warmJobs[i].passing && warmJobs[i].k !== k) warmJobs.splice(i, 1);
+    let j = [warmBusy, ...warmJobs].find(x => x && x.k === k);
+    if (!j) { j = {k, d, passing}; j.p = new Promise(res => { j.res = res; }); if (passing) warmJobs.unshift(j); else warmJobs.push(j); }
+    if (!passing) j.passing = false;
+    warmNext(); return j.p;
+  }
+  function warmDone() { const j = warmBusy; warmBusy = null; j.res(); warmNext(); }
+  function warmHere() { // no worker: one setting at a time, letting the page breathe in between
+    const j = warmBusy, c = ALL_SETTINGS.find(c => !ansCache[ansKey(j.d, c)]);
+    if (!c) return warmDone();
+    answersFor(j.d, c); setTimeout(warmHere, 30);
+  }
+  function warmNext() {
+    if (warmBusy || !warmJobs.length) return;
+    warmBusy = warmJobs.shift();
+    if (warmWorker === null) {
+      try {
+        const src = [...document.scripts].find(x => /\/engine\.js/.test(x.src)).src;
+        const code = 'self.matchMedia=()=>({matches:false});importScripts(' + JSON.stringify(src) + ');onmessage=e=>postMessage(e.data.map(j=>allAnswers(j.d,j.m,j.h,999)))';
+        warmWorker = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})));
+        warmWorker.onmessage = e => { ALL_SETTINGS.forEach((c, i) => { ansCache[ansKey(warmBusy.d, c)] = e.data[i]; }); warmDone(); };
+        warmWorker.onerror = () => { warmWorker = false; if (warmBusy) warmHere(); };
+      } catch (e) { warmWorker = false; }
+    }
+    if (!warmWorker) { setTimeout(warmHere, 30); return; }
+    warmWorker.postMessage(ALL_SETTINGS.map(c => ({d: warmBusy.d, m: modeOf(c), h: c.diff === 'hard'})));
+  }
   function stricter(c, b) {
     c = cfg(c); b = cfg(b);
     return DR[c.diff] >= DR[b.diff] && OR[c.ops] >= OR[b.ops] && JR[c.join] >= JR[b.join] && rank(c) > rank(b);
@@ -65,7 +102,7 @@ if (typeof document !== 'undefined') (function () {
   const comboKeys = {};
   function keysFor(c) {
     const k = S.digits.join('') + ':' + c.diff + c.ops + c.join;
-    if (!comboKeys[k]) comboKeys[k] = new Set(allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999)
+    if (!comboKeys[k]) comboKeys[k] = new Set(answersFor(S.digits, c)
       .map(a => { const r = textToRaw(prettyExpr(a)); return r && canonKey(r); }).filter(Boolean));
     return comboKeys[k];
   }
@@ -260,7 +297,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function hintsNow() {
     const out = [];
-    for (const a of allAnswers(S.digits, {adv: S.ops === 'advanced', join: S.join === 'on'}, S.diff === 'hard', 40)) { const h = hintOf(a); if (h && !out.includes(h)) out.push(h); }
+    for (const a of answersFor(S.digits, S).slice(0, 40)) { const h = hintOf(a); if (h && !out.includes(h)) out.push(h); }
     return out.length ? out : ['Get close to 10 first, then use the last digit to fix it'];
   }
   function hintable() { return timed() && S.active && !S.practice && !S.base; }
@@ -448,6 +485,7 @@ if (typeof document !== 'undefined') (function () {
     $('dailyResult').querySelectorAll('#resNext, .divider, :scope > .stats').forEach(e => e.classList.toggle('hidden-el', arch)); // streak stats are dailies only
     $('cRateLbl').textContent = arch ? 'Solved' : 'Solved today';
     S.digits = dailyDigits(S.day);
+    warm(S.digits);
     const n = dayNumber(S.day);
     const diffPct = SHOW_DIFF ? diffOf(S.day) : null;
     $('carriageLabel').innerHTML = 'daily carriage #' + n + (SHOW_DIFF ? ' | difficulty <b>' + diffPct + '%</b>' : '');
@@ -880,6 +918,7 @@ if (typeof document !== 'undefined') (function () {
   // under Play again: how many answers you haven't found (any setting)
   function renderAnsLeft() {
     const box = $('ansLeft'), rec = dailyRecord(), mine = foundKeys();
+    if (mine && !isWarm(S.digits)) { const d = S.day; box.classList.add('hidden-el'); warm(S.digits).then(() => { if (S.day === d) renderAnsLeft(); }); return; }
     if (!rec || !rec.solved || !mine) { box.classList.add('hidden-el'); return; }
     const sr = settingRows(S.digits, myAnswers()), all = sr.flatMap(r => r.ks), more = all.filter(k => !mine.has(k)).length;
     if (!more) { box.classList.add('hidden-el'); return; }
@@ -962,6 +1001,8 @@ if (typeof document !== 'undefined') (function () {
   // badges on the result card: each answer's on its chip, the day's (💯, else 🎛️) beside 'you made10'.
   // One answer has no chips: 🎩 goes beside the answer (the rest are beside the numbers)
   function renderMarks() {
+    const r0 = dailyRecord();
+    if (r0 && r0.solved && !isWarm(S.digits)) { const d = S.day; warm(S.digits).then(() => { if (S.day === d && timed() && !$('dailyResult').classList.contains('hidden-el')) renderMarks(); }); return; }
     shareText(); // works out the badges and saves them
     const rec = dailyRecord(); if (!rec || !rec.solved) return;
     const bd = store.get('badges', {})[S.day] || {}, mark = (e, t) => '<span class="res-mark" role="img" title="' + t + '" aria-label="' + t + '">' + e + '</span>';
@@ -1008,7 +1049,7 @@ if (typeof document !== 'undefined') (function () {
       $('resSolution').classList.remove('hidden-el');
       // an answer on their settings, or else on the nearest looser one that has one
       const tries = [cfg(rec), {...cfg(rec), ops: 'advanced'}, {...cfg(rec), diff: 'easy'}, {diff: 'easy', ops: 'advanced', join: 'off'}, {diff: 'easy', ops: 'advanced', join: 'on'}];
-      let ans = []; for (const t of tries) { ans = allAnswers(S.digits, modeOf(t), t.diff === 'hard'); if (ans.length) break; }
+      let ans = []; for (const t of tries) { ans = answersFor(S.digits, t).slice(0, 12); if (ans.length) break; }
       S.gaveUpAnswers = ans; S.gaveUpIdx = 0; showGaveUpAnswer();
     }
     renderMarks();
@@ -1151,12 +1192,13 @@ if (typeof document !== 'undefined') (function () {
         d.fancy = res.filter(x => isFancy(x.raw, ans.get(x.key).digits)).map(x => x.key);
         delete d.setFirst; delete d.fast; // 🐣 and ⚡ are gone (Dec 2026)
         // 💯 and 🎛️ from the answer list for that day's carriage
-        const digits = res[0] && ans.get(res[0].key).digits, mine = new Set(ans.keys()), rows = settingRows(digits, ans), all = allAnswerKeys(digits);
+        const digits = ans.get(res[0].key).digits;
+        return warm(digits).then(() => { const mine = new Set(ans.keys()), rows = settingRows(digits, ans), all = allAnswerKeys(digits);
         if (all.size > 1 && [...all].every(k => mine.has(k))) d.all = ['all'];
         if (rows.length > 1 && rows.every(r => r.ks.some(k => mine.has(k)))) d.every = ['every'];
         Object.keys(d).forEach(k => { if (Array.isArray(d[k]) && !d[k].length) delete d[k]; });
         if (!Object.keys(d).length) delete badges[day];
-        return true;
+        return true; });
       });
     })).then(oks => ({badges, ok: oks.every(Boolean)}));
   }
@@ -1167,13 +1209,13 @@ if (typeof document !== 'undefined') (function () {
   // answer keys on one setting (cached per carriage and setting)
   function keysOn(c, digits = S.digits) {
     const k = digits.join('') + label(c);
-    if (!allKeysCache[k]) allKeysCache[k] = new Set(allAnswers(digits, modeOf(c), c.diff === 'hard', 999)
+    if (!allKeysCache[k]) allKeysCache[k] = new Set(answersFor(digits, c)
       .map(a => { const r = textToRaw(prettyExpr(a), digits); return r && canonKey(r, digits); }).filter(Boolean));
     return allKeysCache[k];
   }
   function allAnswerKeys(digits = S.digits) {
     const d = digits.join('');
-    if (!allKeysCache[d]) allKeysCache[d] = new Set(allAnswers(digits, {adv: true, join: true}, false, 999)
+    if (!allKeysCache[d]) allKeysCache[d] = new Set(answersFor(digits, {diff: 'easy', ops: 'advanced', join: 'on'})
       .map(a => { const r = textToRaw(prettyExpr(a), digits); return r && canonKey(r, digits); }).filter(Boolean));
     return allKeysCache[d];
   }
@@ -1481,7 +1523,7 @@ if (typeof document !== 'undefined') (function () {
     const chosen = cfg({diff: store.get('diff', S.diff), ops: store.get('ops', S.ops), join: store.get('join', S.join)});
     setCfg(solve(d, modeOf(chosen), chosen.diff === 'hard') ? chosen : hardestStart(d));
     S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.foundU = null; S.justSolved = null; S.hint = false; S.hintAt = null;
-    S.start = Date.now(); S.tries = 0; uBegin();
+    S.start = Date.now(); S.tries = 0; uBegin(); warm(d, true);
     $('skipBtn').textContent = 'New';
     showUnlimitedDiff();
     $('revealBtn').textContent = 'Show answer';
@@ -1518,13 +1560,18 @@ if (typeof document !== 'undefined') (function () {
   // every setting's answers, each once on the strictest setting it works on (strictest first), less the ones you've found
   function answersLeft() {
     const seen = new Set(S.foundU || []), out = [];
-    [...ALL_SETTINGS].sort((a, b) => rank(b) - rank(a)).forEach(c => allAnswers(S.digits, modeOf(c), c.diff === 'hard', 999).forEach(a => {
+    [...ALL_SETTINGS].sort((a, b) => rank(b) - rank(a)).forEach(c => answersFor(S.digits, c).forEach(a => {
       const r = textToRaw(prettyExpr(a)), k = (r && canonKey(r)) || a; if (!seen.has(k)) { seen.add(k); out.push({a, c}); }
     }));
     return out;
   }
   // each tap shows the next distinct answer
+  function whenAnswers(fn) { const d = S.digits; if (isWarm(d)) fn(); else warm(d, true).then(() => { if (S.tab === 'unlimited' && S.digits === d) fn(); }); }
   $('revealBtn').addEventListener('click', () => {
+    if (!isWarm(S.digits)) { // still being worked out: show it once it's ready
+      if (S.waiting !== S.digits) { S.waiting = S.digits; $('revealBtn').textContent = 'One moment…'; whenAnswers(() => { S.waiting = null; $('revealBtn').textContent = S.solvedU ? 'Another answer' : 'Show answer'; $('revealBtn').click(); }); }
+      return;
+    }
     if (!S.revealed) {
       S.answers = answersLeft();
       if (S.solvedU && !S.answers.length) { toast('💯 You found them all'); return; } // nothing left to show: leave your answer up
@@ -1569,7 +1616,7 @@ if (typeof document !== 'undefined') (function () {
       const key = canonKey(rawAnswer()) || rawAnswer();
       if (S.solvedU) { // another answer for the same carriage: Solved only counts the carriage once
         if (S.foundU.has(key)) feedback('Same answer, reordered.', 'info');
-        else { S.foundU.add(key); feedback(''); toast(answersLeft().length ? S.foundU.size + ' answers' : '💯 You found them all'); }
+        else { S.foundU.add(key); feedback(''); whenAnswers(() => toast(answersLeft().length ? S.foundU.size + ' answers' : '💯 You found them all')); }
       } else {
         uLog('solved', rawAnswer());
         { const m = uSolvedBy(), me = deviceId(); m[me]++; store.set('uSolvedBy', m); store.set('uSolved', m[me]); }
@@ -1578,7 +1625,7 @@ if (typeof document !== 'undefined') (function () {
         renderUnlimitedStats();
         feedback('');
         S.solvedU = true; S.foundU = new Set([key]); $('skipBtn').textContent = 'Next'; $('revealBtn').textContent = 'Another answer'; // Next or Enter moves on
-        if (!answersLeft().length) toast('💯 You found them all');
+        whenAnswers(() => { if (!answersLeft().length) toast('💯 You found them all'); });
       }
       // then keep editing: backspace or clear for another answer (Enter on the solved sum is Next)
       S.justSolved = JSON.stringify(S.tokens);
