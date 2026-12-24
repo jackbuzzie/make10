@@ -76,7 +76,7 @@
   <!-- Daily: start -->
   <div class="card start-card" id="dailyStart">
     <h2 id="dailyStartTitle">daily carriage</h2>
-    <div class="diff-pill" id="dailyDiff"></div>
+    <div class="start-date" id="dailyDate"></div>
     <div class="digits"><div class="digit blank"></div><div class="digit blank"></div><div class="digit blank"></div><div class="digit blank"></div></div>
     <div class="start-streak hidden-el" id="startStreak"></div>
     <button class="btn btn-primary" id="dailyStartBtn">Start</button>
@@ -86,7 +86,6 @@
   <!-- Daily: result -->
   <div class="card hidden-el" id="dailyResult">
     <div class="result-title" id="resTitle"></div>
-    <div class="diff-pill res-diff" id="resDiff"></div>
     <div class="result-sub" id="resSub"></div>
     <div class="res-stars hidden-el" id="resStars"></div>
     <div class="solution hidden-el" id="resSolution"></div>
@@ -127,7 +126,7 @@
       <button class="key" data-k="/" aria-label="divide">÷</button>
       <button class="key" data-k="(">(</button>
       <button class="key" data-k=")">)</button>
-      <button class="key adv" data-k="^" aria-label="power">xʸ</button>
+      <button class="key adv" data-k="^" aria-label="power">x<sup>y</sup></button>
       <button class="key adv" data-k="r" aria-label="square root"><svg class="rad" viewBox="0 0 12 16" aria-hidden="true"><path d="M.8 9.6l2.4-1.1 3 6.6L10 1.2h1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="key adv" data-k="!" aria-label="factorial">x!</button>
       <button class="key fn key-back" data-k="back" aria-label="delete"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="bsx"><rect width="24" height="24" fill="#fff"/><path d="M11.5 9l6 6m0-6-6 6" stroke="#000" stroke-width="2" stroke-linecap="round"/></mask></defs><path fill="currentColor" mask="url(#bsx)" d="M8.6 4.5h10.9A2.5 2.5 0 0 1 22 7v10a2.5 2.5 0 0 1-2.5 2.5H8.6a2 2 0 0 1-1.5-.7l-4.6-5.5a2 2 0 0 1 0-2.6l4.6-5.5a2 2 0 0 1 1.5-.7Z"/></svg></button>

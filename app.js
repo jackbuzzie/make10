@@ -431,15 +431,6 @@ if (typeof document !== 'undefined') (function () {
   // archive: every past daily, newest first
   const dateOf = n => new Date(Date.parse(LAUNCH + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const shortDate = d => { const t = new Date(d + 'T00:00:00Z'), f = o => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...o}).format(t); return f({weekday: 'short'}) + ' ' + t.getUTCDate() + ' ' + f({month: 'short'}) + ' ' + String(t.getUTCFullYear()).slice(2); };
-  // difficulty is the same forever for a day, so keep it rather than work it out each visit (key changes if the ratings are recalibrated)
-  // difficulty is hidden until real solve times can rate puzzles (flip to true to show it again)
-  const SHOW_DIFF = false;
-  const DKEY = 'diffs_' + hashStr(JSON.stringify([TIER_RANKS, DIFF_RANKS, 'sum10', 'lean20', 'brackets'])).toString(36);
-  function diffOf(d) {
-    const c = store.get(DKEY, {});
-    if (c[d] == null) { c[d] = predictedDifficulty(dailyDigits(d)); store.set(DKEY, c); }
-    return c[d];
-  }
   // on a past day, the header's back arrow goes to the archive list (and says so) instead of jackbuzzie.com
   const inArchiveDay = () => S.tab === 'archive' && $('archiveList').classList.contains('hidden-el');
   function renderBack() {
@@ -452,32 +443,25 @@ if (typeof document !== 'undefined') (function () {
     stopTimer(); S.active = false; S.practice = false; S.base = null;
     ['dailyStart', 'dailyResult', 'board', 'settings', 'dailyBtns', 'unlimitedLine', 'unlimitedBtns'].forEach(id => $(id).classList.add('hidden-el'));
     const list = $('archiveList'), last = dayNumber(S.today) - 1;
-    const arch = store.get('archive', {}), daily = dailyAll(), cached = store.get(DKEY, {});
+    const arch = store.get('archive', {}), daily = dailyAll();
     list.innerHTML = last < 0 ? '<p class="arch-empty">Past puzzles show up here.</p>' : '';
-    const todo = [], starEls = {};
+    const starEls = {};
     for (let n = last; n >= 0; n--) {
       const d = dateOf(n), rec = arch[d] || daily[d];
       const res = !rec ? '' : rec.solved ? fmtTime(levelsOf(rec)[0].time) : 'gave up';
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'arch-row';
       b.innerHTML = '<span class="arch-n">#' + n + '</span><span class="arch-date">' + shortDate(d) + '</span>'
-        + '<span class="arch-diff">' + (SHOW_DIFF && cached[d] != null ? cached[d] + '%' : '') + '</span>'
+        + '<span class="arch-stars"></span>'
         + '<span class="arch-res' + (rec ? rec.solved ? ' ok' : ' no' : '') + '">' + res + '</span>';
       b.addEventListener('click', () => { S.day = d; showDaily(); scrollTo(0, 0); });
-      list.appendChild(b); starEls[d] = b.querySelector('.arch-diff');
-      if (SHOW_DIFF && cached[d] == null) todo.push([d, b.querySelector('.arch-diff')]);
+      list.appendChild(b); starEls[d] = b.querySelector('.arch-stars');
     }
     list.classList.remove('hidden-el'); renderBack();
     // stars: the ones seen last time straight away, then the latest
     const showStars = (r, all) => { for (const d in starEls) if (r[d]) starEls[d].innerHTML = starsHtml(r[d]); else if (all) starEls[d].textContent = 'Not rated'; };
     showStars(store.get('ratings', {}));
     fetch(API + '/ratings').then(r => r.ok ? r.json() : null).then(j => { if (j && j.ratings) { store.set('ratings', j.ratings); showStars(j.ratings, true); } }).catch(() => {});
-    // fill in uncached difficulties a few at a time so the list shows straight away
-    (function fill() {
-      if (!todo.length || list.classList.contains('hidden-el')) return;
-      for (const [d, el] of todo.splice(0, 4)) el.textContent = diffOf(d) + '%';
-      setTimeout(fill, 0);
-    })();
   }
 
   // daily
@@ -502,9 +486,7 @@ if (typeof document !== 'undefined') (function () {
     S.digits = dailyDigits(S.day);
     warm(S.digits, true);
     const n = dayNumber(S.day);
-    const diffPct = SHOW_DIFF ? diffOf(S.day) : null;
-    $('carriageLabel').innerHTML = 'daily carriage #' + n + (SHOW_DIFF ? ' | difficulty <b>' + diffPct + '%</b>' : '');
-    $('resDiff').innerHTML = SHOW_DIFF ? 'Difficulty <b>' + diffPct + '%</b>' : ''; $('resDiff').classList.toggle('hidden-el', !SHOW_DIFF);
+    $('carriageLabel').innerHTML = 'daily carriage #' + n;
     document.querySelector('.carriage-meta').classList.remove('hidden-el');
     $('dailyStartTitle').textContent = 'daily carriage #' + n;
     // your streak above Start (today's daily only), from 2 days up
@@ -515,7 +497,7 @@ if (typeof document !== 'undefined') (function () {
       : st.max >= 2 ? '🔥 Start a new streak <span>| your best is ' + st.max + '</span>'
       : '🔥 Start a streak';
     $('startStreak').classList.toggle('hidden-el', !!arch);
-    $('dailyDiff').innerHTML = SHOW_DIFF ? (arch ? shortDate(S.day) + ' | ' : '') + 'Difficulty <b>' + diffPct + '%</b>' : arch ? shortDate(S.day) : '';
+    $('dailyDate').textContent = arch ? shortDate(S.day) : '';
     $('timerLabel').textContent = 'Daily';
     document.querySelector('.timer-wrap').classList.remove('hidden-el');
     $('unlimitedLine').classList.add('hidden-el');
@@ -1552,11 +1534,10 @@ if (typeof document !== 'undefined') (function () {
     S.digits = d; S.tokens = []; S.cur = 0; S.active = true; S.revealed = false; S.solvedU = false; S.foundU = null; S.justSolved = null; S.hint = false; S.hintAt = null;
     S.start = Date.now(); S.tries = 0; uBegin(); warm(d, true);
     $('skipBtn').textContent = 'New';
-    showUnlimitedDiff();
+    $('carriageLabel').textContent = '';
     $('revealBtn').textContent = 'Show answer';
     feedback(''); renderOptions(); renderExpr();
   }
-  function showUnlimitedDiff() { const p = SHOW_DIFF && predictedDifficulty(S.digits); $('carriageLabel').innerHTML = p ? 'difficulty <b>' + p + '%</b>' : ''; }
   function showUnlimited() {
     stopTimer();
     $('archiveList').classList.add('hidden-el'); renderBack();
