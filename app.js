@@ -563,11 +563,13 @@ if (typeof document !== 'undefined') (function () {
   // iPhone steps by browser and iOS version (iOS 26 added "View More" to the share sheet). Safari 26 reports an old
   // iOS version in its user agent, but its Version/ number matches iOS; other browsers report the real iOS version
   function iosSteps() {
-    const ua = navigator.userAgent, other = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
-    const m = other ? ua.match(/OS (\d+)_/) : ua.match(/Version\/(\d+)/);
+    const ua = navigator.userAgent, other = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua), safari = !other && !/GSA\//.test(ua) && /Version\//.test(ua);
+    const m = !safari ? ua.match(/OS (\d+)_/) : ua.match(/Version\/(\d+)/);
     const more = m && +m[1] >= 26 ? ' › View More' : '';
     if (/CriOS/.test(ua)) return 'Tap Chrome\'s Share button (in the address bar)' + more + ' › scroll down › Add to Home Screen';
     if (other) return 'In your browser\'s menu: Share' + more + ' › Add to Home Screen';
+    // the Google app has Share at the top; an unknown browser only gets "the Share button"
+    if (!safari) return 'Tap the Share button' + (/GSA\//.test(ua) ? ' at the top' : '') + more + ' › Add to Home Screen';
     return more ? 'Tap the menu button next to Safari\'s address bar › Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
   }
   A2HS.forEach(el => {
