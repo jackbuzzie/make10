@@ -60,12 +60,13 @@ if (typeof document !== 'undefined') (function () {
   function answersFor(digits, c) { c = cfg(c); const k = ansKey(digits, c); return ansCache[k] || (ansCache[k] = allAnswers(digits, modeOf(c), c.diff === 'hard', 999)); }
   const isWarm = d => ALL_SETTINGS.every(c => ansCache[ansKey(d, c)]);
   const warmJobs = []; let warmWorker = null, warmBusy = null;
-  function warm(digits, passing) { // passing: an Unlimited carriage, dropped if you've moved on before its turn
+  function warm(digits, passing) { // passing: the carriage on screen: goes first, and is dropped if you've moved on before its turn
     const d = digits.slice(), k = d.join('');
     if (isWarm(d)) return Promise.resolve();
     if (passing) for (let i = warmJobs.length - 1; i >= 0; i--) if (warmJobs[i].passing && warmJobs[i].k !== k) warmJobs.splice(i, 1);
     let j = [warmBusy, ...warmJobs].find(x => x && x.k === k);
     if (!j) { j = {k, d, passing}; j.p = new Promise(res => { j.res = res; }); if (passing) warmJobs.unshift(j); else warmJobs.push(j); }
+    else if (passing && j !== warmBusy) { warmJobs.splice(warmJobs.indexOf(j), 1); warmJobs.unshift(j); }
     if (!passing) j.passing = false;
     warmNext(); return j.p;
   }
@@ -121,12 +122,16 @@ if (typeof document !== 'undefined') (function () {
   function addsAnswers(next) {
     const cur = cfg(S); next = cfg(next);
     if (!S.digits.length || rank(next) >= rank(cur)) return true;
+    if (!isWarm(S.digits)) { optionsWhenWarm(); return true; } // greyed out once the answers are in
     const now = keysFor(cur);
     return [...keysFor(next)].some(k => !now.has(k));
   }
   function useful(c) { return possible(c) && addsAnswers(c); }
+  let optsFor = null;
+  function optionsWhenWarm() { const d = S.digits; if (optsFor === d) return; optsFor = d; warm(d, true).then(() => { optsFor = null; if (S.digits === d) renderOptions(); }); }
   function allFoundFor(next, got) {
     if (!got) return false;
+    if (!isWarm(S.digits)) { optionsWhenWarm(); return false; }
     const now = keysFor({diff: S.diff, ops: S.ops, join: S.join}), all = keysFor(next);
     const extra = [...all].filter(k => !now.has(k)), check = extra.length ? extra : [...all];
     return check.length > 0 && check.every(k => got.has(k));
@@ -495,7 +500,7 @@ if (typeof document !== 'undefined') (function () {
     $('dailyResult').querySelectorAll('#resNext, .divider, :scope > .stats').forEach(e => e.classList.toggle('hidden-el', arch)); // streak stats are dailies only
     $('cRateLbl').textContent = arch ? 'Solved' : 'Solved today';
     S.digits = dailyDigits(S.day);
-    warm(S.digits);
+    warm(S.digits, true);
     const n = dayNumber(S.day);
     const diffPct = SHOW_DIFF ? diffOf(S.day) : null;
     $('carriageLabel').innerHTML = 'daily carriage #' + n + (SHOW_DIFF ? ' | difficulty <b>' + diffPct + '%</b>' : '');
@@ -928,7 +933,7 @@ if (typeof document !== 'undefined') (function () {
   // under Play again: how many answers you haven't found (any setting)
   function renderAnsLeft() {
     const box = $('ansLeft'), rec = dailyRecord(), mine = foundKeys();
-    if (mine && !isWarm(S.digits)) { const d = S.day; box.classList.add('hidden-el'); warm(S.digits).then(() => { if (S.day === d) renderAnsLeft(); }); return; }
+    if (mine && !isWarm(S.digits)) { const d = S.day; box.classList.add('hidden-el'); warm(S.digits, true).then(() => { if (S.day === d) renderAnsLeft(); }); return; }
     if (!rec || !rec.solved || !mine) { box.classList.add('hidden-el'); return; }
     const sr = settingRows(S.digits, myAnswers()), all = sr.flatMap(r => r.ks), more = all.filter(k => !mine.has(k)).length;
     if (!more) { box.classList.add('hidden-el'); return; }
@@ -1012,7 +1017,7 @@ if (typeof document !== 'undefined') (function () {
   // One answer has no chips: 🎩 goes beside the answer (the rest are beside the numbers)
   function renderMarks() {
     const r0 = dailyRecord();
-    if (r0 && r0.solved && !isWarm(S.digits)) { const d = S.day; warm(S.digits).then(() => { if (S.day === d && timed() && !$('dailyResult').classList.contains('hidden-el')) renderMarks(); }); return; }
+    if (r0 && r0.solved && !isWarm(S.digits)) { const d = S.day; warm(S.digits, true).then(() => { if (S.day === d && timed() && !$('dailyResult').classList.contains('hidden-el')) renderMarks(); }); return; }
     shareText(); // works out the badges and saves them
     const rec = dailyRecord(); if (!rec || !rec.solved) return;
     const bd = store.get('badges', {})[S.day] || {}, mark = (e, t) => '<span class="res-mark" role="img" title="' + t + '" aria-label="' + t + '">' + e + '</span>';
