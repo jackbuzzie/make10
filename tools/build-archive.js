@@ -25,10 +25,10 @@ const page = (title, desc, url, body) => `<!DOCTYPE html>
 <meta property="og:url" content="${url}">
 <meta property="og:image" content="${SITE}/previews/make10.png?v=3">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icons/make10.svg" type="image/svg+xml">
-<link rel="icon" href="/icons/make10-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="/icons/make10-192.png" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="/icons/make10.png">
+<link rel="icon" href="/icons/make10.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/icons/make10-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/icons/make10-192.png?v=2" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/icons/make10.png?v=2">
 <link rel="stylesheet" href="/fonts/barlow.css">
 <style>
 :root{--bg:#f8f9fa;--text:#1a1a1a;--muted:#6c757d;--line:rgba(0,0,0,.08);--accent:#F99D1C;--on:#fff;color-scheme:light}
