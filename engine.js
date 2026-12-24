@@ -4,6 +4,8 @@
 const TAP = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Click' : 'Tap'; // computers with a mouse say Click
 // engine (pure; also tested in node)
 const EPS = 1e-9;
+// 171! is already Infinity to a computer: without the limit, 9!!! would count forever
+function factorial(v) { const r = Math.round(v); if (r > 170) return Infinity; let f = 1; for (let k = 2; k <= r; k++) f *= k; return f; }
 const LAUNCH = '2026-11-30'; // make10 #0
 const MODES = {
   classic:  {name: 'Classic',  adv: false, join: false},
@@ -326,7 +328,7 @@ function hasFraction(a) {
   function expr() { let v = term(); while (peek() === '+' || peek() === '-') { const o = a[i++]; const r = term(); v = whole(o === '+' ? v + r : v - r); } return v; }
   function term() { let v = power(); while (peek() === '*' || peek() === '/') { const o = a[i++]; const r = power(); v = whole(o === '*' ? v * r : v / r); } return v; }
   function power() { const b = root(); if (peek() === '^') { i++; return whole(Math.pow(b, power())); } return b; }
-  function root() { if (peek() === '√') { i++; return whole(Math.sqrt(root())); } let v = prim(); while (peek() === '!') { i++; let f = 1; for (let k = 2; k <= Math.round(v); k++) f *= k; v = f; } return v; }
+  function root() { if (peek() === '√') { i++; return whole(Math.sqrt(root())); } let v = prim(); while (peek() === '!') { i++; v = factorial(v); } return v; }
   function prim() { if (peek() === '(') { i++; const v = expr(); i++; return v; } let s = ''; while (/[0-9]/.test(peek() || '')) s += a[i++]; return Number(s); }
   try { expr(); } catch { return false; }
   return frac;

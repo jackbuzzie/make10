@@ -60,7 +60,7 @@ function val(n) {
   switch (n.op) {
     case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; case 'neg': return -a;
     case '^': return Math.pow(a, b); case 'r': return Math.sqrt(a);
-    default: { const r = Math.round(a); let f = 1; for (let k = 2; k <= r; k++) f *= k; return f; }
+    default: { const r = Math.round(a); if (r > 170) return Infinity; let f = 1; for (let k = 2; k <= r; k++) f *= k; return f; }
   }
 }
 const isOne = n => Math.abs(val(n) - 1) < 1e-9;

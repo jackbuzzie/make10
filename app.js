@@ -864,7 +864,7 @@ if (typeof document !== 'undefined') (function () {
       switch (n.op) {
         case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; case 'neg': return -a;
         case '^': return Math.pow(a, b); case 'r': return Math.sqrt(a);
-        default: { const r = Math.round(a); let f = 1; for (let k = 2; k <= r; k++) f *= k; return f; }
+        default: return factorial(a);
       }
     }
     const isOne = n => Math.abs(val(n) - 1) < 1e-9;
@@ -1098,13 +1098,14 @@ if (typeof document !== 'undefined') (function () {
     // answers found on dailies: each different answer once per day (Play again included), sorted by what it actually uses:
     // Hard = digits in carriage order, Advanced = ^ √ !, Joining = two digits side by side
     let total = 0, days = 0, hard = 0, adv = 0, join = 0, solved = 0, sum = 0;
-    for (const rec of Object.values(all)) {
+    for (const [day, rec] of Object.entries(all)) {
       if (!rec || !rec.solved) continue;
+      const digits = recDigits(rec, day);
       solved++; if (rec.time) sum += rec.time;
       const seen = new Map();
       levelsOf(rec).forEach((l, i) => answersOf(l, rec).forEach((a, k) => {
-        const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || textToRaw(a);
-        const key = raw && canonKey(raw); if (key && !seen.has(key)) seen.set(key, raw);
+        const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && rec.raw) || textToRaw(a, digits);
+        const key = raw && canonKey(raw, digits); if (key && !seen.has(key)) seen.set(key, raw);
       }));
       if (seen.size) days++;
       for (const raw of seen.values()) {
@@ -1151,7 +1152,7 @@ if (typeof document !== 'undefined') (function () {
     const term = () => { let n = pw(); for (;;) { if (pk() === '*' || pk() === '/') { const o = raw[i++], b = pw(); n = {k: [n, b], v: o === '*' ? n.v * b.v : n.v / b.v}; } else if (pk() === '(' || pk() === 'r' || (/\d/.test(pk() || '') && raw[i - 1] === ')')) { const b = pw(); n = {k: [n, b], v: n.v * b.v}; } else return n; } };
     const pw = () => { const b = un(); if (pk() === '^') { i++; const e = pw(); return {op: '^', k: [b, e], v: Math.pow(b.v, e.v), same: Math.abs(e.v - 1) < 1e-9}; } return b; };
     const un = () => { if (pk() === '-') { i++; const a = un(); return {k: [a], v: -a.v}; } if (pk() === 'r') { i++; const a = un(); return {op: 'r', k: [a], v: Math.sqrt(a.v), same: a.v === 0 || a.v === 1}; } return post(); };
-    const post = () => { let n = prim(); while (pk() === '!') { i++; const r = Math.round(n.v); let f = 1; for (let k = 2; k <= r; k++) f *= k; n = {op: '!', k: [n], v: f, same: r === 1 || r === 2}; } return n; };
+    const post = () => { let n = prim(); while (pk() === '!') { i++; const r = Math.round(n.v); n = {op: '!', k: [n], v: factorial(r), same: r === 1 || r === 2}; } return n; };
     const prim = () => { if (pk() === '(') { i++; const n = expr(); if (pk() === ')') i++; return n; } let d = ''; while (/\d/.test(pk() || '')) d += digits[+raw[i++]]; if (!d) throw 0; return {v: Number(d)}; };
     try {
       const t = expr(); let moves = 0, stacked = false;
@@ -1185,9 +1186,11 @@ if (typeof document !== 'undefined') (function () {
   // recheck a day's 🦄 and 🥇 with the server and put 🎩 on the current answer keys. Answer keys changed when
   // flipped subtractions started counting as the same answer (so a merged answer may have lost its 🦄); every day is
   // rechecked once, then any day with a badge key that matches none of your answers (e.g. sent by a synced device)
+  // a saved result's own digits, never the carriage on screen: read with the wrong ones, answers mix up (and 1!!! became 9!!!)
+  const recDigits = (r, day) => r.digits ? [...r.digits].map(Number) : dailyDigits(day);
   function dayAnswers(recs, day) { // answer key -> {raw, c: the setting it was found on, digits}, from the day's daily and archive records
     const out = new Map();
-    recs.forEach(r => { if (!r || !r.solved) return; const digits = r.digits ? [...r.digits].map(Number) : dailyDigits(day);
+    recs.forEach(r => { if (!r || !r.solved) return; const digits = recDigits(r, day);
       levelsOf(r).forEach((l, i) => answersOf(l, r).forEach((a, k) => {
         const raw = (l.raws && l.raws[k]) || (i === 0 && k === 0 && r.raw) || textToRaw(a, digits), key = raw && canonKey(raw, digits);
         if (key && !out.has(key)) out.set(key, {raw, c: cfg(l), digits});
@@ -1693,8 +1696,8 @@ if (typeof document !== 'undefined') (function () {
     return fetch(API + '/sync', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({device: deviceId(), ...body})})
       .then(r => r.json().then(j => (r.ok ? j : Promise.reject(j)))).catch(e => Promise.reject(e && e.error ? e : {error: "Can't reach the server"}));
   }
-  function mergeLevels(a, b) { // b's settings and answers into a's (a is the first attempt)
-    const ka = (l, k) => { const r = (l.raws && l.raws[k]) || textToRaw((l.answers || [l.answer])[k]); return (r && canonKey(r)) || (l.answers || [l.answer])[k]; };
+  function mergeLevels(a, b, digits) { // b's settings and answers into a's (a is the first attempt)
+    const ka = (l, k) => { const r = (l.raws && l.raws[k]) || textToRaw((l.answers || [l.answer])[k], digits); return (r && canonKey(r, digits)) || (l.answers || [l.answer])[k]; };
     const out = levelsOf(a).map((l, i) => ({...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && a.raw ? [a.raw] : []), times: l.times || []}));
     levelsOf(b).forEach((l, i) => {
       const bl = {...l, answers: (l.answers || [l.answer]).filter(Boolean), raws: l.raws || (i === 0 && b.raw ? [b.raw] : []), times: l.times || []};
@@ -1708,14 +1711,14 @@ if (typeof document !== 'undefined') (function () {
     });
     return out;
   }
-  function mergeRec(x, y) {
+  function mergeRec(x, y, day) {
     if (!x || !y) return x || y;
     if (x.digits && y.digits && x.digits !== y.digits) return (x.at || 0) >= (y.at || 0) ? x : y; // carriage changed: keep the newer
     // the first attempt counts: earlier finish if both say when, else a solve over a give up, else the faster
     const first = x.at && y.at ? (x.at <= y.at ? x : y) : x.solved !== y.solved ? (x.solved ? x : y) : (x.time <= y.time ? x : y);
     const other = first === x ? y : x;
     if (!first.solved || !other.solved) return first;
-    const lv = mergeLevels(first, other);
+    const lv = mergeLevels(first, other, recDigits(first, day));
     const out = {...first};
     if (lv.length > 1 || lv[0].answers.length > 1) Object.assign(out, {levels: lv, total: Math.max(first.total || first.time, other.total || other.time)});
     return out;
@@ -1735,7 +1738,7 @@ if (typeof document !== 'undefined') (function () {
     const out = {};
     for (const k of ['daily3', 'archive']) {
       const a = local[k] || {}, b = remote[k] || {}, m = {};
-      for (const day of new Set([...Object.keys(a), ...Object.keys(b)])) m[day] = mergeRec(a[day], b[day]);
+      for (const day of new Set([...Object.keys(a), ...Object.keys(b)])) m[day] = mergeRec(a[day], b[day], day);
       out[k] = m;
     }
     out.badges = mergeBadges(local.badges, remote.badges);
