@@ -568,8 +568,9 @@ if (typeof document !== 'undefined') (function () {
     const more = m && +m[1] >= 26 ? ' › View More' : '';
     if (/CriOS/.test(ua)) return 'Tap Chrome\'s Share button (in the address bar)' + more + ' › scroll down › Add to Home Screen';
     if (other) return 'In your browser\'s menu: Share' + more + ' › Add to Home Screen';
-    // the Google app has Share at the top; an unknown browser only gets "the Share button"
-    if (!safari) return 'Tap the Share button' + (/GSA\//.test(ua) ? ' at the top' : '') + more + ' › Add to Home Screen';
+    // the Google app can't add to the home screen, but its Share menu opens Safari, which can (checked Dec 2026)
+    if (/GSA\//.test(ua)) return 'Tap the Share button at the top › Open in Safari, then add it from there';
+    if (!safari) return 'Tap the Share button' + more + ' › Add to Home Screen'; // a browser we don't know
     return more ? 'Tap the menu button next to Safari\'s address bar › Share › View More › Add to Home Screen' : 'Tap Safari\'s Share button › Add to Home Screen';
   }
   A2HS.forEach(el => {
